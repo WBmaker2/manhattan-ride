@@ -1,4 +1,4 @@
-"""Motorcycle and open roadster the player can ride. Blender +Y is forward, origin on the ground between the wheels."""
+"""Motorcycle, open roadster and helicopter the player can ride. Blender +Y is forward, origin on the ground between the wheels."""
 import sys; sys.path.insert(0,'/home/user/nyc/src')
 from bl import *
 reset(); V=Vector
@@ -127,6 +127,96 @@ w.obj('car_wheel')
 w=M(); w.torus((0,0,0),.172,.0145,black,40,10,axis='Z'); w.lathe([(.05,-.02),(.055,.0),(.035,.018),(0,.02)],(0,0,0),dark,20)
 for a in(0,math.pi,-math.pi/2): w.tube((.04*math.cos(a),.04*math.sin(a),0),(.165*math.cos(a),.165*math.sin(a),0),.012,steel,8)
 w.tube((0,0,-.02),(0,0,-.30),.018,dark,10); w.obj('car_steer')
+# ================= sightseeing helicopter. The pilot sits on the right; skids stand on the ground.
+glass=wind; white=mat('stripe','#e9ebe6',.3); navr=mat('NAVR','#ff2418',.3,0,2); navg=mat('NAVG','#18ff60',.3,0,2); strobe=mat('STROBE','#ffffff',.3,0,2)
+HS=[(2.98,.96,1.06,.06),(2.90,.82,1.20,.26),(2.70,.69,1.44,.50),(2.40,.60,1.74,.71),(1.95,.53,2.05,.87),(1.35,.50,2.32,.95),(.60,.50,2.42,.97),(-.20,.52,2.42,.95),(-1.0,.60,2.36,.86),(-1.65,.80,2.22,.68),(-2.25,1.10,2.04,.46),(-3.0,1.36,1.90,.285),(-4.6,1.52,1.88,.19),(-6.9,1.67,1.90,.125)]
+def hs(y):
+    """smooth section at y: bottom, top, half width"""
+    i=next((i for i in range(len(HS)-2) if y>=HS[i+1][0]),len(HS)-2); a,b=HS[i],HS[i+1]; t=(a[0]-y)/(a[0]-b[0]); p,q=HS[max(0,i-1)],HS[min(len(HS)-1,i+2)]; o=[]
+    for k in(1,2,3):
+        m0=(b[k]-p[k])/(b[0]-p[0] or 1)*(b[0]-a[0]) if i else (b[k]-a[k])*1.6; m1=(q[k]-a[k])/(q[0]-a[0])*(b[0]-a[0]) if q is not b else b[k]-a[k]
+        o.append((2*t**3-3*t*t+1)*a[k]+(t**3-2*t*t+t)*m0+(-2*t**3+3*t*t)*b[k]+(t**3-t*t)*m1)
+    return o
+def ease(a,b,v): v=max(0,min(1,(v-a)/(b-a))); return v*v*(3-2*v)
+def bands(y):
+    """heights that every ring passes through, so that stripe and windows get clean edges: stripe, window sill, window head"""
+    z0,z1,_=hs(y); H=z1-z0; r=ease(-.9,-2.4,y); f=[z0+H*k for k in(.30,.37,.46,.86)]; q=[1.10,1.20,1.31-.16*ease(1.4,2.7,y),2.10+(z1-.004-2.10)*ease(1.42,1.95,y)]; o=[]
+    for k in range(4): v=q[k]+(f[k]-q[k])*r; o.append(min(max(v,z0+H*(.10+.06*k)),z1-.003*(4-k)))
+    return o
+def wide(y,z,g=0):
+    z0,z1,w=hs(y); zc=z0+(z1-z0)*.47; k=abs(z-zc)/((z1-zc) if z>zc else (zc-z0)); return (w+g)*max(0,1-min(1,k)**(2/.78))**(.78/2)
+def ring(y,g=0):
+    z0,z1,w=hs(y); b=[z0,*bands(y),z1]; o=[]
+    for i,n in enumerate((7,1,2,7,6)):
+        for k in range(n):
+            u=k/n; u=1-math.cos(u*math.pi/2) if i==0 else math.sin(u*math.pi/2) if i==4 else u; o.append(b[i]+(b[i+1]-b[i])*u)
+    o.append(z1); R=[V((wide(y,z,g),y,z+(g if z==z1 else 0))) for z in o]; return R+[V((-p.x,p.y,p.z)) for p in R[-2:0:-1]]
+h=M(); t=h.tube
+ys=[2.98,2.94,2.90,2.84,2.76]+[2.70-.08*i for i in range(16)]+[1.42,1.34,1.2,1.0,.8,.6,.40,.32,.1,-.1,-.3,-.5,-.58,-.8,-1.0,-1.2,-1.4,-1.6,-1.8,-2.0,-2.2,-2.45,-2.7,-3.0,-3.4,-4.2,-5.0,-6.0,-6.9]
+rings=[ring(y) for y in ys]; N=len(rings[0]); vv=[[h.bm.verts.new(p) for p in r] for r in rings]
+def skin(y,j):
+    j=min(j,N-1-j); # 0-6 belly, 7 stripe, 8-9 door, 10-16 window, 17-22 roof
+    if j==7 and -2.3<y<2.72: return white
+    if 10<=j<=16 and -.58<y<2.84: return dark if 1.34<y<1.42 or .32<y<.40 else glass
+    return paint
+for i in range(len(ys)-1):
+    for j in range(N):
+        q=[vv[i][j],vv[i+1][j],vv[i+1][(j+1)%N],vv[i][(j+1)%N]]; f=h.bm.faces.new(q); f.material_index=h.mi(skin((ys[i]+ys[i+1])/2,j)); f.smooth=True
+f=h.bm.faces.new(vv[0]); f.material_index=h.mi(paint); f=h.bm.faces.new(vv[-1][::-1]); f.material_index=h.mi(paint); bmesh.ops.remove_doubles(h.bm,verts=h.bm.verts[:],dist=.0004); bmesh.ops.recalc_face_normals(h.bm,faces=h.bm.faces[:])
+h.path([V((0,y,hs(y)[1]-.004)) for y in(1.9,2.1,2.3,2.5,2.65,2.76,2.84)],.022,dark,8) # centre post
+for k in(-1,1): h.path([V((k*wide(y,bands(y)[3],.004),y,bands(y)[3])) for y in(-.58,-.1,.4,.9,1.4,1.55,1.7,1.85)],.012,black,6); h.path([V((k*wide(y,bands(y)[2],.004),y,bands(y)[2])) for y in(-.58,-.1,.4,.9,1.4,1.8,2.2,2.5,2.7,2.84)],.012,black,6)
+# engine housing, intake, exhaust, mast
+along(h,[(.62,2.40,.16,.03),(.50,2.46,.30,.12),(.20,2.54,.40,.22),(-.40,2.58,.43,.27),(-1.10,2.50,.41,.27),(-1.75,2.32,.32,.22),(-2.25,2.12,.18,.12)],paint,28,.8)
+for k in(-1,1):
+    h.box((k*.385,.02,2.60),(.05,.44,.20),black,bev=.02)
+    for q in range(5): h.box((k*.412,-.14+q*.08,2.60),(.012,.012,.18),alu)
+t((0,-1.35,2.62),(0,-2.02,2.74),.15,dark,18,r2=.165); t((0,-2.0,2.737),(0,-2.03,2.742),.135,black,18)
+h.lathe([(.20,2.66),(.17,2.86),(.09,2.95),(.07,3.30)],(0,0,0),dark,18); t((0,0,2.9),(0,0,3.34),.05,steel,12)
+for a in(.5,2.6,4.7): t((.15*math.cos(a),.15*math.sin(a),2.84),(.13*math.cos(a+.2),.13*math.sin(a+.2),3.24),.014,steel,6)
+# tail: fins, stabiliser with end plates, rotor guard
+def plate_(P,x,w,m):
+    """thin upright plate from side-view points (y,z)"""
+    a=[V((x-w/2,*p)) for p in P]; b=[V((x+w/2,*p)) for p in P]; n=len(P); h._add(a+b,[tuple(range(n)),tuple(range(2*n-1,n-1,-1))]+[(i,i+n,(i+1)%n+n,(i+1)%n) for i in range(n)],m)
+plate_([(-6.45,1.86),(-7.05,1.80),(-7.62,2.95),(-7.22,2.99)],0,.075,paint); plate_([(-6.45,1.72),(-7.0,1.74),(-7.45,1.02),(-7.12,1.0)],0,.07,paint); plate_([(-7.17,2.55),(-7.43,2.55),(-7.62,2.95),(-7.22,2.99)],0,.082,white)
+h.box((0,-5.55,1.74),(2.36,.42,.045),paint,bev=.018)
+for k in(-1,1): plate_([(-5.28,1.98),(-5.62,2.08),(-5.86,2.02),(-5.80,1.48),(-5.42,1.52)],k*1.18,.04,paint); h.ball((k*1.215,-5.36,1.80),(.035,.075,.035),navr if k<0 else navg,12,8)
+h.ball((0,-7.45,3.0),(.04,.06,.05),strobe,12,8); h.ball((0,-.9,.565),(.06,.06,.05),navr,12,8); t((0,-7.0,1.82),(.20,-7.0,1.82),.045,dark,12); h.path([V((0,-7.3,1.0)),V((0,-7.65,1.02)),V((0,-7.95,1.2))],.014,dark,6)
+# landing gear
+for k in(-1,1):
+    h.path([V((k*1.10,2.62,.36)),V((k*1.10,2.52,.20)),V((k*1.10,2.32,.08)),V((k*1.10,2.05,.045)),V((k*1.10,-1.75,.045))],.044,dark,12); h.box((k*1.10,.2,.010),(.07,3.0,.02),black)
+    h.box((k*1.04,.92,.30),(.17,.62,.03),dark,bev=.01)
+    for y in(1.15,-.95): h.path([V((k*1.10,y,.06)),V((k*1.02,y,.30)),V((k*.72,y,.50)),V((k*.2,y,.56))],.038,dark,10)
+h.ball((.24,2.36,.60),(.12,.12,.09),dark,16,8); h.ball((.24,2.42,.585),(.095,.10,.075),lampw,16,8)
+for k in(-1,1): # door handles, hinges and seams, pitot tubes
+    for y,l in((1.20,.0),(.18,.0)): h.box((k*wide(y,1.25),y-.10,1.25),(.03,.13,.03),chrome,bev=.008)
+    for y in(1.40,.36,-.60): h.path([V((p.x*k+k*.004,p.y,p.z)) for p in ring(y,.003) if p.x>.01 and .62<p.z<2.2],.006,black,5)
+t((-.34,2.62,.92),(-.34,3.05,.90),.010,steel,8)
+# cabin, lined in dark grey so that the paint does not show inside
+lin=mat('lining','#2b2d31',.9); Y=[y for y in ys if -.58<=y<=2.84]; L_=[ring(y,-.022) for y in Y]; h._add([p for r in L_ for p in r],[(i*N+j,i*N+(j+1)%N,(i+1)*N+(j+1)%N,(i+1)*N+j) for i in range(len(Y)-1) for j in range(N) if skin((Y[i]+Y[i+1])/2,j) is not glass],lin,True)
+fy=(2.3,1.9,1.4,.8,.2,-.56); h._add([V((k*(wide(y,.72)-.03),y,.72)) for y in fy for k in(-1,1)],[(2*i,2*i+1,2*i+3,2*i+2) for i in range(5)],black); h._add([V((p.x*.965,-.56,1.45+(p.z-1.45)*.965)) for p in ring(-.56)],[tuple(range(N))],hide)
+def seat_(x,y,w=.46):
+    h.box((x,y,.92),(w,.48,.16),hide,bev=.05); h.box((x*.9,y,.80),(w*.6,.4,.14),dark); h.box((x,y-.27,1.30),(w,.13,.72),hide,rot=Matrix.Rotation(.12,3,'X'),bev=.05); h.box((x,y-.32,1.74),(.26,.10,.17),hide,rot=Matrix.Rotation(.1,3,'X'),bev=.035)
+for x in(-.42,.42): seat_(x,1.02)
+for x in(-.52,0,.52): seat_(x,-.16,.44)
+h.box((0,2.02,1.13),(.92,.14,.30),dark,rot=Matrix.Rotation(-.28,3,'X'),bev=.03); h.box((0,1.80,.86),(.24,.52,.36),dark,bev=.03)
+for x,w,m_ in((-.26,.30,scr),(.10,.30,scr),(.36,.13,black)): h.box((x,1.945,1.155),(w,.012,.20),m_,rot=Matrix.Rotation(-.28,3,'X'),bev=.004)
+h.box((0,2.08,1.295),(.98,.26,.03),black,bev=.015); h.path([V((.42,1.50,.68)),V((.42,1.44,.95)),V((.42,1.36,1.20))],.014,dark,8); t((.42,1.365,1.18),(.42,1.35,1.29),.022,black,10); t((.14,.90,.84),(.14,1.24,1.06),.016,dark,8); t((.14,1.20,1.034),(.14,1.31,1.106),.023,black,10)
+for x in(.31,.53): h.box((x,1.98,.80),(.09,.03,.14),steel,rot=Matrix.Rotation(-.5,3,'X'),bev=.008)
+h.obj('heli_body')
+r_=M(); r_.lathe([(0,-.07),(.16,-.06),(.18,.03),(.09,.10),(0,.11)],(0,0,0),dark,20)
+for q in range(3):
+    R=Matrix.Rotation(q*2*math.pi/3,3,'Z'); T=Matrix.Rotation(.10,3,'Y'); r_.box(R@V((0,.42,.0)),(.12,.62,.07),steel,rot=R,bev=.02); P=[]
+    for y,w,z in((.62,.16,.0),(.95,.35,.005),(3.0,.35,.03),(4.7,.35,.10),(5.15,.35,.13),(5.28,.22,.14)):
+        P.append([R@V(p) for p in((-w*.32,y,z+.012),(-w*.1,y,z+.034),(w*.68,y,z+.004),(-w*.1,y,z-.014))])
+    vs=[p for s_ in P for p in s_]; k=len(P); r_._add(vs,[(i*4+j,i*4+(j+1)%4,i*4+4+(j+1)%4,i*4+4+j) for i in range(k-2) for j in range(4)]+[(0,3,2,1)],dark); i=k-2; r_._add(vs[i*4:],[(j,(j+1)%4,4+(j+1)%4,4+j) for j in range(4)]+[(4,5,6,7)],white)
+bmesh.ops.recalc_face_normals(r_.bm,faces=r_.bm.faces[:]); r_.obj('heli_rotor')
+b_=M(); blur=mat('ROTORBLUR','#30343a',.8); n=64
+for a,b in((.7,3.2),(3.2,5.28)): b_._add([V((r*math.cos(2*math.pi*i/n),r*math.sin(2*math.pi*i/n),(r/5.28)**2*.12)) for r in(a,b) for i in range(n)],[(i,(i+1)%n,n+(i+1)%n,n+i) for i in range(n)],blur,True)
+b_.obj('heli_blur')
+t_=M(); t_.lathe([(0,-.05),(.07,-.05),(.07,.05),(0,.06)],(0,0,0),dark,14,'X')
+for q in range(2):
+    s_=1-2*q; t_.box((0,0,s_*.50),(.022,.17,.72),dark,bev=.006); t_.box((0,0,s_*.90),(.023,.17,.10),white,bev=.006); t_.box((0,0,s_*.13),(.05,.08,.14),steel,bev=.01)
+t_.obj('heli_tail')
 bpy.ops.wm.save_as_mainfile(filepath='/home/user/nyc/out/rides.blend'); export('/home/user/nyc/out/rides.glb')
 for o in bpy.data.objects: print(o.name,sum(len(p.vertices)-2 for p in o.data.polygons),[round(x,2) for x in o.dimensions])
 import json,base64,gzip
