@@ -22,6 +22,8 @@ import { Ghost } from './ghost.js';
 import { Board, COURSES } from './board.js';
 import { Garage, PARTS } from './shop.js';
 import { Photo, FILTERS, download } from './photo.js';
+/* A page kept from before an update lacks parts that this script needs: get the page afresh, once. */
+if (!document.getElementById('lml')) { let once = 1; try { once = sessionStorage.getItem('fresh'); sessionStorage.setItem('fresh', 1); } catch { /* no storage */ } if (!once) fetch('./', { cache: 'reload' }).then(() => location.reload()); }
 const $ = i => document.getElementById(i), show = (e, v = true) => { $(e).hidden = !v; }, test = new URLSearchParams(location.search).has('test') || self.__test;
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('mride.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('mride.' + k, JSON.stringify(v)); } catch { /* private window or full */ } } };
 const touch = matchMedia('(pointer:coarse)').matches, calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
