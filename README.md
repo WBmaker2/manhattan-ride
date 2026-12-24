@@ -41,4 +41,4 @@ http://localhost:8000 을 엽니다. `index.html`을 직접 열면 브라우저 
 
 ## 출처
 
-지도와 건물: [Overture Maps](https://overturemaps.org), © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL). 건물의 용도와 건축 연도: New York City Department of City Planning, PLUTO 18v1 (공개 자료). 지형: AWS Terrain Tiles. 엔진: [three.js](https://threejs.org) (MIT, `game/lib/THREE-LICENSE.txt`).
+지도와 건물: [Overture Maps](https://overturemaps.org), © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL). 건물의 용도와 건축 연도: New York City Department of City Planning, PLUTO 18v1 (공개 자료). 지형: AWS Terrain Tiles. 음성 해설: [Supertonic 3](https://github.com/supertone-inc/supertonic)로 만든 AI 합성 음성. 엔진: [three.js](https://threejs.org) (MIT, `game/lib/THREE-LICENSE.txt`).

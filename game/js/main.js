@@ -175,11 +175,11 @@ function tourOrder(l) {
 function tourNext() {
   let l = PLACES.filter(p => !visited.has(p.id)); if (!l.length && auto.phase === 'drive') { l = PLACES.filter(p => !auto.seen.has(p.id)); if (!l.length) { const here = PLACES.reduce((a, b) => Math.hypot(a.sx - player.x, a.sz - player.z) < Math.hypot(b.sx - player.x, b.sz - player.z) ? a : b); auto.seen = new Set([here.id]); l = PLACES.filter(p => p !== here); } }
   if (!l.length) { objective('투어 완료', `랜드마크 ${PLACES.length}곳을 모두 방문하셨습니다`); clearNav(); return; } if (l.some(p => !auto.skip.has(p.id))) l = l.filter(p => !auto.skip.has(p.id)); else auto.skip.clear(); // skipped ones come round again at the end
-  const n = tourOrder(l)[0]; auto.to = n; goTo(n, auto.phase === 'drive' ? 14 : 32, () => visit(n)); objective(n.name, `랜드마크 투어 ${visited.size}/${PLACES.length}`);
+  const n = tourOrder(l)[0]; auto.to = n; if (set.tell && set.sound) snd.story(n.id).catch(() => { /* asked for again on arrival */ }); goTo(n, auto.phase === 'drive' ? 14 : 32, () => visit(n)); objective(n.name, `랜드마크 투어 ${visited.size}/${PLACES.length}`);
 }
 /** Leaves out the place the car is heading for and goes on to the one after it. */
 function autoSkip() { if (auto.phase !== 'drive' || game.t !== 'tour' || !nav) return; const n = nav.name; if (auto.to?.name === n) auto.skip.add(auto.to.id); clearNav(); pilot.clear(); tourNext(); if (nav) nav.r = 14; toast(nav && nav.name !== n ? `${nav.name}로 갑니다`.replace(/([가-힣])로 갑니다/, (m, c) => { const k = (c.charCodeAt(0) - 0xac00) % 28; return c + (k && k !== 8 ? '으로' : '로') + ' 갑니다'; }) : '남은 랜드마크가 이곳뿐입니다'); }
-const told = new Set(); function visit(p) { const first = !visited.has(p.id); visited.add(p.id); told.add(p.id); store.set('visited', [...visited]); card(p.name, p.story || p.text, first ? `방문 도장 ${visited.size}/${PLACES.length}` : '', p.name + '. ' + (p.story || p.text)); auto.seen.add(p.id); if (game.t === 'tour') { if (auto.phase === 'drive') autoArrive(p); else setTimeout(() => game.t === 'tour' && !nav && auto.phase === 'off' && tourNext(), 2500); } }
+const told = new Set(); function visit(p) { const first = !visited.has(p.id); visited.add(p.id); told.add(p.id); store.set('visited', [...visited]); card(p.name, p.story || p.text, first ? `방문 도장 ${visited.size}/${PLACES.length}` : '', p.name + '. ' + (p.story || p.text), p.id); auto.seen.add(p.id); if (game.t === 'tour') { if (auto.phase === 'drive') autoArrive(p); else setTimeout(() => game.t === 'tour' && !nav && auto.phase === 'off' && tourNext(), 2500); } }
 /** Riding past a landmark tells its story once per visit to the page. */
 let quiet = 0; function passing() { if (inAir()) { quiet -= .12; if (quiet > 0 || game.t !== 'free' || tut.on || player.landed) return; for (const p of PLACES) { const [X, Z, H] = p.look; if (told.has(p.id) || Math.hypot(X - player.x, Z - player.z) > 130 + H * .35 || player.y - world.gh(X, Z) > H + 190) continue; quiet = 15; visit(p); return; } return; } if (nav || game.t !== 'free' || tut.on) return; for (const p of PLACES) if (!told.has(p.id) && Math.hypot(p.sx - player.x, p.sz - player.z) < 45 && (p.sy === undefined || player.way)) { visit(p); return; } }
 const GOODS = ['베이글 한 상자', '꽃다발', '피자 두 판', '서류 봉투', '따뜻한 커피', '생일 케이크', '레코드판', '딤섬 세트'];
@@ -201,23 +201,28 @@ function trial(id) {
 }
 function finish(id) { const t = game.time, k = recKey(id === 'park' ? 'loop' : 'bridge', player.id), rec = !best[k] || t < best[k]; ghost.finish(t, rec); const was = best[k]; if (rec) store.set('best', best = { ...best, [k]: t }); game = { t: 'free', cash: 0, n: 0, time: 0, left: null }; objective('자유 주행', ''); card(fine(t), `${player.ride.ko}로 ${COURSES[id].name} 완주를 축하드립니다.`, rec ? was ? `새 최고 기록, ${(was - t).toFixed(1)}초 단축` : '첫 기록을 남겼습니다' : `최고 기록 ${fine(best[k])}`); board.add(recKey(id, player.id), t); }
 function objective(a, b) { $T.name = a; $T.sub = b; }
-let ct, said = '', talk = null, cardT = 0;
+let ct, said = '', saidId = null, talk = null, cardT = 0;
+/** Plays the recorded story of a landmark; the browser's own voice reads it if the recording cannot be had. */
+async function speak(s, id = null) {
+  hush(); if (id === null || !snd.c) return read(s); const t = talk = {}; listenUI();
+  try { const b = await snd.story(id); if (talk !== t) return; snd.duck(true); t.rec = snd.tell(b, () => { if (talk === t) talked(); }); if (paused) t.rec.pause(); } catch { if (talk === t) { talk = null; read(s); } }
+}
 /** Reads a story aloud a sentence at a time, since some browsers cut a long reading short, and turns the street down meanwhile. */
-function speak(s) {
+function read(s) {
   hush(); try {
     const ko = speechSynthesis.getVoices().filter(v => v.lang.startsWith('ko')), v = ko.find(v => /Yuna|유나/.test(v.name)) || ko.find(v => /Google|Microsoft/.test(v.name)) || ko[0], /* Macs list novelty voices first */ l = s.replace(/9\/11/g, '구일일').split(/(?<=\.)\s+/).filter(Boolean).map(x => { const u = new SpeechSynthesisUtterance(x); u.lang = 'ko-KR'; if (v) u.voice = v; return u; });
     const t = talk = { l }, end = () => { if (talk === t) talked(); }; l[0].onstart = () => { if (talk === t) snd.duck(true); }; for (const u of l) u.onerror = end; l[l.length - 1].onend = end; speechSynthesis.resume(); for (const u of l) speechSynthesis.speak(u);
   } catch { talk = null; } listenUI();
 }
 function talked() { talk = null; snd.duck(false); listenUI(); cardFor(Math.max(4000, 14000 - (performance.now() - cardT))); }
-function hush() { if (talk) talked(); try { speechSynthesis.cancel(); } catch { /* no voice here */ } }
-function listenUI() { show('cl', !!said && 'speechSynthesis' in self); $('cl').textContent = talk ? '해설 멈추기' : '해설 듣기'; }
+function hush() { talk?.rec?.stop(); if (talk) talked(); try { speechSynthesis.cancel(); } catch { /* no voice here */ } }
+function listenUI() { show('cl', !!said); $('cl').textContent = talk ? '해설 멈추기' : '해설 듣기'; }
 /** Puts the card away after a while, but never in the middle of a reading. */
 function cardFor(ms) { clearTimeout(ct); ct = setTimeout(() => { if (!talk) show('card', false); }, ms); }
 /* phones only let a page speak by itself after it has spoken once from a tap */
 addEventListener('click', () => { try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch { /* no voice here */ } }, { once: true, capture: true }); addEventListener('pagehide', hush);
-let held = null; function card(a, b, c, voice = '') { if (tut.on) { held = [a, b, c, voice]; return; } $('ca').textContent = a; $('cb').textContent = b; $('cc').textContent = c; said = voice; $('card').classList.toggle('story', !!voice); show('card'); cardT = performance.now(); hush(); listenUI(); if (voice && set.tell && set.sound) speak(voice); cardFor(voice ? 14000 : 6000); }
-$('cl').onclick = () => { if (talk) hush(); else speak(said); $('gl').focus?.(); };
+let held = null; function card(a, b, c, voice = '', id = null) { if (tut.on) { held = [a, b, c, voice, id]; return; } $('ca').textContent = a; $('cb').textContent = b; $('cc').textContent = c; said = voice; saidId = id; $('card').classList.toggle('story', !!voice); show('card'); cardT = performance.now(); hush(); listenUI(); if (voice && set.tell && set.sound) speak(voice, id); cardFor(voice ? 14000 : 6000); }
+$('cl').onclick = () => { if (talk) hush(); else speak(said, saidId); $('gl').focus?.(); };
 let tt; function toast(s) { $('toast').textContent = s; show('toast'); clearTimeout(tt); tt = setTimeout(() => show('toast', false), 2200); }
 /** The nearest street, however far out over the water. */
 const shore = (x, z) => { for (const R of [250, 900, 2600, 9000]) { const b = world.nearestEdge(x, z, e => !e.iso && e.k >= 2 && e.k <= 5, R); if (b) { const o = at(b.e, b.s, []); return snap(o[0], o[1]); } } return snap(0, 0); };
@@ -241,7 +246,7 @@ function keep() { if (mode !== 'ride' || !['free', 'tour', 'deliver'].includes(g
 let keepT = 0; addEventListener('pagehide', keep); document.addEventListener('visibilitychange', () => { if (document.hidden) { keep(); if (mode === 'ride' && !paused && !photo.on) pause(true); } });
 // ---------------------------------------------------------------- pause and settings
 function tab(root, name, attr) { root.querySelectorAll(`[data-${attr}]`).forEach(b => b.setAttribute('aria-selected', b.dataset[attr] === name)); if (attr === 'tab') root.querySelectorAll('[data-pane]').forEach(q => { q.hidden = q.dataset.pane !== name; }); }
-function pause(v = !paused) { paused = v; if (talk) try { v ? speechSynthesis.pause() : speechSynthesis.resume(); } catch { /* no voice here */ } show('pause', v); input.capture = null; if (v) { const r = mode === 'ride'; $('ph2').textContent = r ? '잠시 멈춤' : '설정'; $('ps').hidden = !r; $('ps').textContent = inAir() ? `${km(Math.max(0, player.dist))}를 비행하셨습니다. 지금 높이는 땅에서 ${Math.max(0, Math.round(world.alt))} m입니다.` : `${km(Math.max(0, player.dist))}를 달리셨습니다. 오른 높이는 ${Math.round(player.climb)} m${player.ride.motor ? '' : `, 소모 열량은 ${Math.round(player.kcal)} kcal`}입니다.`; $('resume').textContent = r ? inAir() ? '계속 비행하기' : '계속 달리기' : '닫기'; show('quit', r); show('back', r); show('kagain', r); keysUI(); padInfo(); tab($('pause'), r ? 'ride' : 'view', 'tab'); $('resume').focus(); } }
+function pause(v = !paused) { paused = v; if (talk?.rec) v ? talk.rec.pause() : talk.rec.play(); else if (talk) try { v ? speechSynthesis.pause() : speechSynthesis.resume(); } catch { /* no voice here */ } show('pause', v); input.capture = null; if (v) { const r = mode === 'ride'; $('ph2').textContent = r ? '잠시 멈춤' : '설정'; $('ps').hidden = !r; $('ps').textContent = inAir() ? `${km(Math.max(0, player.dist))}를 비행하셨습니다. 지금 높이는 땅에서 ${Math.max(0, Math.round(world.alt))} m입니다.` : `${km(Math.max(0, player.dist))}를 달리셨습니다. 오른 높이는 ${Math.round(player.climb)} m${player.ride.motor ? '' : `, 소모 열량은 ${Math.round(player.kcal)} kcal`}입니다.`; $('resume').textContent = r ? inAir() ? '계속 비행하기' : '계속 달리기' : '닫기'; show('quit', r); show('back', r); show('kagain', r); keysUI(); padInfo(); tab($('pause'), r ? 'ride' : 'view', 'tab'); $('resume').focus(); } }
 function padInfo() { $('padinfo').textContent = input.pad || [...(navigator.getGamepads?.() || [])].some(Boolean) ? inAir() ? '게임패드: 왼쪽 스틱 이동과 방향, 오른쪽 트리거 상승, 왼쪽 트리거 하강, 스틱 누르기 빠르게, X 조명, Y 시점, RB 사진, LB 착륙' : '게임패드: 왼쪽 스틱 핸들, 오른쪽 트리거 페달, 왼쪽 트리거 브레이크, 스틱 누르기 전력 질주, X 벨, Y 시점, RB 사진, LB 복귀' : '게임패드를 연결하면 바로 쓰실 수 있습니다.'; }
 function keysUI() { const el = $('keys'); el.replaceChildren(...ACTIONS.map(([a, n]) => { const r = document.createElement('div'); r.className = 'row'; const s = document.createElement('span'), b = document.createElement('button'); s.textContent = n; b.className = 'key'; b.textContent = input.bind[a].map(keyName).join(', '); b.setAttribute('aria-label', `${n} 키 바꾸기, 지금은 ${b.textContent}`); b.onclick = () => { b.textContent = '키를 누르세요'; b.classList.add('wait'); input.rebind(a, keysUI); }; r.append(s, b); return r; })); }
 function toMenu() { keep(); held = null; auto.phase = 'off'; tut.on = false; show('tut', false); pause(false); ghost.stop(); hush(); show('hud', false); show('touch', false); show('card', false); show('menu'); mode = 'menu'; world.smooth = false; clearNav(); menuInfo(); fly = 0; }
