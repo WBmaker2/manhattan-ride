@@ -16,11 +16,11 @@ def leaf(p,a,s,m,tilt):
     L=[(x,y) for x,y in pts]
     for sg in(1,-1): d.quad([Vector(p)+R@Vector((sg*x*s,y*s,abs(x)*s*.35)) for x,y in (pts if sg>0 else pts[::-1])],m)
 def twig(p,a,L,lv):
-    n=6
+    n=9
     for i in range(n):
         q=(p[0]+math.sin(-a)*L/n,p[1]+math.cos(a)*L/n,p[2]); d.tube(p,q,.006,tw,5); p=q; a+=random.uniform(-.15,.15)
-        for s in(1,-1): leaf((p[0],p[1],p[2]+random.uniform(0,.15)),a+s*random.uniform(.5,1.2),random.uniform(.15,.24),random.choice(ms),random.uniform(-.6,.6))
-        if lv<1 and i in(1,2,3): twig(p,a+(1 if i%2 else -1)*random.uniform(.6,.95),L*.55,lv+1)
+        for s in(1,-1): leaf((p[0],p[1],p[2]+random.uniform(0,.15)),a+s*random.uniform(.5,1.2),random.uniform(.095,.15),random.choice(ms),random.uniform(-.6,.6))
+        if lv<2 and i in(1,2,3,4,5,6): twig(p,a+(1 if i%2 else -1)*random.uniform(.6,.95),L*.5,lv+1)
     leaf(p,a,.22,random.choice(ms),0)
 twig((0,-.9,0),0,1.5,0); twig((0,-.75,-.1),.75,1.0,1); twig((0,-.75,-.1),-.75,1.0,1)
 d.obj('leaf'); shot('out/leaf0.png',512,2.0,(0,0,5),(0,0,0)); bleed('out/leaf0.png','out/leaf.png')
@@ -34,7 +34,3 @@ for n in 'ABC':
 im=Image.new('RGBA',(768,256))
 for i,n in enumerate('ABC'): im.paste(Image.open(f'out/imp{n}.png'),(i*256,0))
 im.save('game/assets/treeimp.png'); Image.open('out/leaf.png').save('game/assets/leaf.png')
-# facade atlases
-A=Image.new('RGB',(512,512*21));B=Image.new('RGB',(512,512*21))
-for i in range(21): A.paste(Image.open(f'out/fac/{i}_c.png'),(0,512*i)); B.paste(Image.open(f'out/fac/{i}_n.png'),(0,512*i))
-A.save('game/assets/fac_c.webp',quality=90,method=4); B.save('game/assets/fac_n.webp',quality=88,method=4)

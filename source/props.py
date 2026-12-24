@@ -138,66 +138,100 @@ for q in range(8):
 d.obj('umbrella')
 # ================= vehicles
 def lerp(a,b,t): return a+(b-a)*t
-def car(name,L,W,keys,wr,wy,paintm=paint,taxi=False,cab=(0,0),win=(),belt=.0):
-    """keys: list (y, zbottom, zbelt, zroof, halfwidth, roofhalf) front -> back ; cab: index range where roof sits above belt"""
+def car(name,L,W,keys,wr,wy,paintm=paint,taxi=False,cab=(0,0),win=(),seams=(),back=None,trunk=None,roofrail=False):
+    """keys: (y, zbottom, zbelt, zroof, halfwidth, roofhalf) front -> back; cab: index range where the roof rises above the belt.
+    seams: y of the door gaps; back: (lamp z, lamp half width, lamp height, lamp x) on the tail; trunk: (z0,z1,halfwidth) lid outline."""
+    from mathutils.bvhtree import BVHTree
     B=M(); rows=8; st=keys
     def sec(k):
         y,z0,zb,zr,w,rw=k; up=zr>zb+.02
         m=z0+(zb-z0)*.45
         return [V((w*.9,y,z0)),V((w*.985,y,z0+.1)),V((w,y,m)),V((w*.975,y,zb-.06)),V((w*.945,y,zb)),V((rw,y,zr-.05)) if up else V((w*.8,y,zb+.018)),V((rw*.86,y,zr)) if up else V((w*.45,y,zb+.035)),V((0,y,zr+.025)) if up else V((0,y,zb+.042))]
-    S=[sec(k) for k in st]; bm=B.bm
+    S=[sec(k) for k in st]; bm=B.bm; ends={}
     for sgn in(1,-1):
-        vs=[[bm.verts.new((p.x*sgn,p.y,p.z)) for p in s] for s in S]
+        vs=[[bm.verts.new((p.x*sgn,p.y,p.z)) for p in s] for s in S]; ends[sgn]=vs
         for i in range(len(S)-1):
             for r in range(rows-1):
                 g=False; A=st[i];C=st[i+1]; ua=A[3]>A[2]+.02;ub=C[3]>C[2]+.02
                 if r==4 and ua and ub and i in win: g=True
                 if r in(4,5,6) and ua!=ub: g=True
-                q=[vs[i][r],vs[i+1][r],vs[i+1][r+1],vs[i][r+1]]; 
+                q=[vs[i][r],vs[i+1][r],vs[i+1][r+1],vs[i][r+1]]
                 if sgn<0: q=q[::-1]
                 try: f=bm.faces.new(q)
                 except ValueError: continue
                 f.material_index=B.mi(glass if g else paintm); f.smooth=True
                 if (ua!=ub) and r==4 : f.material_index=B.mi(dark)
-        for e,rev in((0,0),(len(S)-1,1)):
-            q=vs[e]; q=q if (sgn>0)==(rev==1) else q[::-1]
-            f=bm.faces.new(q); f.material_index=B.mi(paintm)
+        for r in range(1): # flat floor
+            for i in range(len(S)-1): pass
+    for e in(0,len(S)-1): # nose and tail as rows of quads, so that they round off evenly
+        for r in range(rows-1):
+            q=[ends[1][e][r],ends[1][e][r+1],ends[-1][e][r+1],ends[-1][e][r]]
+            f=bm.faces.new(q if r<rows-2 else q); f.material_index=B.mi(paintm); f.smooth=True
+    for i in range(len(S)-1):
+        f=bm.faces.new([ends[1][i][0],ends[-1][i][0],ends[-1][i+1][0],ends[1][i+1][0]]); f.material_index=B.mi(dark)
     bmesh.ops.remove_doubles(bm,verts=bm.verts[:],dist=.0005); bmesh.ops.recalc_face_normals(bm,faces=bm.faces[:])
     o=B.obj(name)
     mo=o.modifiers.new('ss','SUBSURF'); mo.levels=1; mo.render_levels=1
+    bpy.context.view_layer.update(); dg=bpy.context.evaluated_depsgraph_get(); T=BVHTree.FromObject(o,dg)
+    hit=lambda a,n:(T.ray_cast(V(a),V(n))[0])
     for y in wy:
         for s in(-1,1):
-            c=M(); c.lathe([(0,-.17),(wr*1.17,-.17),(wr*1.17,.25),(0,.25)] if s>0 else [(0,-.25),(wr*1.17,-.25),(wr*1.17,.17),(0,.17)],(s*(W/2-.08),y,wr),dark,24,'X',False); bmesh.ops.recalc_face_normals(c.bm,faces=c.bm.faces[:]); co=c.obj('cut'); d=o.modifiers.new('b','BOOLEAN'); d.object=co; d.operation='DIFFERENCE'; d.solver='EXACT'; d.material_mode='TRANSFER' if hasattr(d,'material_mode') else 'INDEX'
+            c=M(); c.lathe([(0,-.17),(wr*1.15,-.17),(wr*1.15,.25),(0,.25)] if s>0 else [(0,-.25),(wr*1.15,-.25),(wr*1.15,.17),(0,.17)],(s*(W/2-.08),y,wr),dark,24,'X',False); bmesh.ops.recalc_face_normals(c.bm,faces=c.bm.faces[:]); co=c.obj('cut'); d=o.modifiers.new('b','BOOLEAN'); d.object=co; d.operation='DIFFERENCE'; d.solver='EXACT'; d.material_mode='TRANSFER' if hasattr(d,'material_mode') else 'INDEX'
     dg=bpy.context.evaluated_depsgraph_get(); me=bpy.data.meshes.new_from_object(o.evaluated_get(dg)); o.modifiers.clear(); o.data=me
     for x in [x for x in bpy.data.objects if x.name.startswith('cut')]: bpy.data.objects.remove(x)
-    d=M(); yf=st[0][0]; yb=st[-1][0]; hw=st[1][4]; zf=st[1][2]; zr=st[-2][2]
+    d=M(); yf=st[0][0]; yb=st[-1][0]; hw=st[1][4]; zf=st[1][2]; far=9
+    def tail(x,z,e=.012): h=hit((x,-far,z),(0,1,0)); return V((x,(h.y if h else yb)-e,z))
+    def nose(x,z,e=.012): h=hit((x,far,z),(0,-1,0)); return V((x,(h.y if h else yf)+e,z))
+    def patch(fn,x0,x1,z0,z1,m,n=5,e=.014): # a panel that lies on the curved nose or tail
+        k=2
+        for i in range(n):
+            for j in range(k):
+                a,b=x0+(x1-x0)*i/n,x0+(x1-x0)*(i+1)/n; u,v=z0+(z1-z0)*j/k,z0+(z1-z0)*(j+1)/k; P=[fn(a,u,e),fn(b,u,e),fn(b,v,e),fn(a,v,e)]
+                N=(P[1]-P[0]).cross(P[2]-P[0]); d.quad([tuple(q) for q in (P if (N.y<0)==(fn is tail) else P[::-1])],m)
+    line=lambda P,r=.0055:[d.tube(P[i],P[i+1],r,black,4,cap=False) for i in range(len(P)-1) if P[i] and P[i+1]]
     for y in wy:
         for s in(-1,1):
-            x=s*(W/2-.13); d.lathe([(0,-.09),(wr*.6,-.1),(wr*.66,-.11),(wr*.9,-.11),(wr,-.07),(wr,.07),(wr*.9,.11),(wr*.66,.11),(wr*.6,.08),(0,.06)],(x,y,wr),black,20,'X')
-            d.lathe([(wr*.64,.0),(wr*.62,s*.095),(wr*.5,s*.075),(wr*.2,s*.085),(0,s*.088)],(x,y,wr),steel,20,'X')
-            for q in range(5): a=q*2*math.pi/5; d.box((x+s*.086,y+math.cos(a)*wr*.4,wr+math.sin(a)*wr*.4),(.012,wr*.16,wr*.16),dark,rot=Matrix.Rotation(a,3,'X'),bev=.004)
-    d.box((0,yf-.02,.36),(hw*1.55,.16,.16),dark,bev=.03); d.box((0,yb+.02,.42),(hw*1.6,.16,.18),dark,bev=.03); d.box((0,yf+.005,zf*.74),(hw*.95,.05,.17),dark,bev=.02)
-    for q in range(4): d.box((0,yf+.03,zf*.74-.06+q*.04),(hw*.92,.02,.012),chrome)
+            x=s*(W/2-.12); d.lathe([(0,-.09),(wr*.6,-.1),(wr*.68,-.11),(wr*.92,-.11),(wr,-.07),(wr,.07),(wr*.92,.11),(wr*.68,.11),(wr*.62,.08),(0,.05)],(x,y,wr),black,22,'X')
+            d.lathe([(wr*.68,s*.085),(wr*.64,s*.1),(wr*.60,s*.075),(wr*.58,s*.02)],(x,y,wr),steel,22,'X'); d.lathe([(wr*.17,s*.085),(wr*.12,s*.095),(0,s*.095)],(x,y,wr),steel,12,'X'); d.lathe([(wr*.6,s*.03),(0,s*.03)],(x,y,wr),dark,18,'X')
+            for q in range(5): a=q*2*math.pi/5; d.box((x+s*.075,y-math.sin(a)*wr*.37,wr+math.cos(a)*wr*.37),(.022,wr*.15,wr*.56),steel,rot=Matrix.Rotation(a,3,'X'),bev=.004)
+    for s in(-1,1): # sills, door gaps, handles, mirrors
+        side=lambda y,z:(lambda h:h and V((h.x+s*.001,y,z)))(hit((s*3,y,z),(-s,0,0)))
+        zb=st[cab[0]][2]
+        for y in seams: line([side(y,z) for z in [.34+q*(zb-.36)/6 for q in range(7)]])
+        if len(seams)>1: line([side(seams[0]+(seams[-1]-seams[0])*q/8,.34) for q in range(9)])
+        for y in cab[2:]: 
+            h=side(y,zb-.15); 
+            if h: d.box(h+V((s*.012,0,0)),(.03,.19,.026),paintm if not taxi else dark,bev=.008)
+        d.box((s*(W/2-.045),(wy[0]+wy[1])/2,.25),(.07,wy[0]-wy[1]-2.35*wr,.1),dark,bev=.02)
+        ym=st[cab[0]][0]-.3; d.box((s*(W/2+.075),ym,zb+.09),(.19,.1,.13),paintm if not taxi else dark,bev=.035); d.box((s*(W/2-.03),ym+.02,zb+.05),(.12,.05,.03),dark); d.box((s*(W/2+.075),ym-.052,zb+.09),(.155,.006,.1),glass)
+        if roofrail: d.path([V((s*st[cab[0]+1][5]*.86,st[cab[0]+1][0]-.1,st[cab[0]+1][3]+.02)),V((s*st[cab[0]+1][5]*.88,st[cab[0]+1][0]-.3,st[cab[0]+1][3]+.055)),V((s*st[cab[1]][5]*.88,st[cab[1]][0]+.2,st[cab[1]][3]+.05)),V((s*st[cab[1]][5]*.86,st[cab[1]][0]+.02,st[cab[1]][3]+.01))],.017,dark,6)
+    lz,lw,lh,lx=back
     for s in(-1,1):
-        d.box((s*hw*.73,yf-.045,zf*.79),(hw*.42,.16,.12),lampw,bev=.035); d.box((s*hw*.76,yb+.045,zr*.84),(hw*.34,.13,.16),lampr,bev=.03); d.box((s*hw*.76,yf-.0,.4),(.16,.06,.07),lampw,bev=.02)
-        ym=st[cab[0]][0]-.25; d.box((s*(W/2+.07),ym,st[cab[0]][2]+.07),(.2,.1,.14),paintm if not taxi else dark,bev=.03)
-        for y in cab[2:]: d.box((s*(W/2-.012),y,st[cab[0]][2]-.13),(.03,.17,.03),chrome if not taxi else dark,bev=.008); 
-        d.box((s*(W/2-.03),(wy[0]+wy[1])/2,.27),(.06,wy[0]-wy[1]-2.3*wr,.09),dark,bev=.02)
-    pl=mat('plate','#e8c84e',.5); d.box((0,yb-.065,.62),(.32,.02,.16),pl,bev=.004); d.box((0,yf+.065,.42),(.32,.02,.16),pl,bev=.004)
+        patch(tail,s*(lx-lw),s*(lx+lw),lz-lh,lz+lh,lampr); patch(tail,s*(lx-lw),s*(lx-lw*.45),lz-lh*.45,lz+lh*.2,lampw,2,.02); patch(tail,s*(hw*.55),s*(hw*.85),.44,.475,lampr,3)
+        patch(nose,s*hw*.42,s*hw*.93,zf*.80-.055,zf*.80+.05,lampw,6); patch(nose,s*hw*.55,s*hw*.86,.36,.42,dark,3)
+    patch(nose,-hw*.40,hw*.40,zf*.80-.10,zf*.80+.045,dark,6,.01); patch(nose,-hw*.62,hw*.62,.30,.46,dark,6,.01); patch(nose,-hw*.38,hw*.38,zf*.80-.03,zf*.80-.015,chrome,4,.018); d.ball(nose(0,zf*.80-.022,.02),(.055,.012,.04),chrome,10,6)
+    patch(tail,-hw*.86,hw*.86,.27,.40,dark,8,.008)
+    if trunk:
+        z0,z1,x1=trunk; line([tail(-x1,z1,.001),tail(-x1,z0+.05,.001),tail(-x1+.06,z0,.001),tail(0,z0,.001),tail(x1-.06,z0,.001),tail(x1,z0+.05,.001),tail(x1,z1,.001)])
+        pz=(z0+lz-lh)/2 if z0<lz-lh-.12 else z0-.1
+        d.ball(tail(0,lz,.015),(.05,.012,.035),chrome,8,5)
+    else: pz=.62
+    pl=mat('plate','#d9d3b4',.5); pz=max(pz,.52); P=tail(0,pz,.03); d.box(P,(.31,.018,.155),pl,bev=.004); d.box(P+V((0,.012,0)),(.40,.02,.2),dark,bev=.01); P=nose(0,.40,.03); d.box(P,(.31,.018,.155),pl,bev=.004)
     if taxi:
         z=max(k[3] for k in st); y=(st[cab[0]][0]+st[cab[1]][0])/2+.1; d.box((0,y,z+.11),(.55,.2,.16),mat('TAXISIGN','#fff2c0',.4,0,1.5),bev=.03); d.box((0,y,z+.03),(.7,.26,.04),dark,bev=.01)
-        for s in(-1,1):
-            for q in range(14): d.box((s*(W/2-.02),1.0-q*.16,st[cab[0]][2]-.24+(.04 if q%2 else -.04)),(.012,.16,.08),black) if False else None
     e=d.obj(name+'_d'); bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); e.select_set(True); bpy.context.view_layer.objects.active=o; bpy.ops.object.join(); return o
-sed=[(2.3,.34,.52,.52,.72,.5),(2.22,.24,.68,.68,.84,.6),(1.75,.2,.80,.80,.9,.6),(1.2,.2,.89,.89,.915,.6),(.88,.2,.93,.93,.92,.6),(.18,.2,.95,1.40,.92,.62),(-.1,.2,.955,1.45,.92,.64),(-.16,.2,.955,1.453,.92,.64),(-.95,.2,.97,1.42,.92,.63),(-1.02,.2,.97,1.41,.92,.625),(-1.75,.22,1.0,1.0,.9,.6),(-2.1,.25,1.0,1.0,.87,.6),(-2.3,.36,.86,.86,.78,.55)]
-car('car_sedan',4.6,1.84,sed,.33,(1.42,-1.4),win=(5,7,8),cab=(5,9,-.35,-1.2))
-suv=[(2.28,.38,.66,.66,.76,.5),(2.2,.27,.9,.9,.86,.6),(1.7,.23,1.02,1.02,.92,.6),(1.1,.23,1.08,1.08,.935,.6),(.86,.23,1.1,1.1,.94,.6),(.25,.23,1.12,1.60,.94,.66),(-.05,.23,1.12,1.68,.94,.68),(-.12,.23,1.12,1.685,.94,.68),(-1.0,.23,1.14,1.69,.94,.68),(-1.08,.23,1.14,1.69,.94,.68),(-1.9,.25,1.16,1.64,.93,.67),(-2.22,.28,1.14,1.14,.9,.62),(-2.3,.42,.95,.95,.82,.6)]
-car('car_suv',4.6,1.88,suv,.36,(1.4,-1.38),win=(5,7,9),cab=(5,10,-.35,-1.25))
-car('car_taxi',4.6,1.88,suv,.36,(1.4,-1.38),paintm=mat('taxi','#f2b40c',.32,.1),win=(5,7,9),cab=(5,10,-.35,-1.25),taxi=True)
-van=[(2.75,.4,.8,.8,.82,.6),(2.68,.28,1.05,1.05,.92,.7),(2.3,.25,1.2,1.2,.97,.7),(2.0,.25,1.25,1.25,.98,.7),(1.35,.25,1.3,2.25,.99,.82),(1.0,.25,1.3,2.4,.99,.84),(.2,.25,1.3,2.45,.99,.85),(.12,.25,1.3,2.45,.99,.85),(-2.6,.27,1.3,2.45,.99,.85),(-2.75,.35,1.3,2.4,.97,.83)]
-car('car_van',5.5,1.98,van,.36,(1.85,-1.75),win=(4,5),cab=(4,8,.0))
+sed=[(2.36,.34,.60,.60,.70,.5),(2.30,.24,.70,.70,.82,.6),(1.95,.2,.79,.79,.90,.6),(1.4,.19,.88,.88,.915,.6),(.98,.19,.93,.93,.92,.6),(.22,.19,.95,1.39,.92,.60),(-.10,.19,.955,1.45,.92,.62),(-.17,.19,.955,1.453,.92,.62),(-.98,.2,.97,1.42,.92,.61),(-1.06,.2,.97,1.405,.92,.60),(-1.82,.22,1.01,1.01,.90,.6),(-2.20,.26,1.01,1.01,.86,.6),(-2.34,.32,.93,.93,.80,.55)]
+car('car_sedan',4.7,1.84,sed,.335,(1.45,-1.40),win=(5,7,8),cab=(5,9,-.35,-1.2),seams=(.92,-.13,-1.12),back=(.80,.17,.065,.60),trunk=(.62,.98,.44))
+suv=[(2.30,.38,.80,.80,.74,.5),(2.25,.27,.94,.94,.85,.6),(1.95,.23,1.02,1.02,.92,.6),(1.4,.22,1.07,1.07,.935,.6),(.98,.22,1.10,1.10,.94,.6),(.36,.22,1.12,1.58,.94,.66),(.05,.22,1.12,1.675,.94,.68),(-.10,.22,1.12,1.685,.94,.68),(-1.0,.23,1.14,1.69,.94,.68),(-1.08,.23,1.14,1.69,.94,.68),(-1.98,.25,1.16,1.655,.93,.67),(-2.26,.29,1.15,1.15,.90,.62),(-2.33,.36,1.02,1.02,.85,.6)]
+car('car_suv',4.65,1.88,suv,.365,(1.42,-1.40),win=(5,7,9),cab=(5,10,-.35,-1.25),seams=(.95,-.09,-1.12),back=(.98,.10,.115,.74),trunk=(.56,1.1,.62),roofrail=True)
+car('car_taxi',4.65,1.88,suv,.365,(1.42,-1.40),paintm=mat('taxi','#f2b40c',.32,.1),win=(5,7,9),cab=(5,10,-.35,-1.25),seams=(.95,-.09,-1.12),back=(.98,.10,.115,.74),trunk=(.56,1.1,.62),taxi=True)
+van=[(2.78,.4,.86,.86,.82,.6),(2.70,.28,1.05,1.05,.92,.7),(2.3,.25,1.2,1.2,.97,.7),(2.0,.25,1.25,1.25,.98,.7),(1.35,.25,1.3,2.25,.99,.82),(1.0,.25,1.3,2.4,.99,.84),(.2,.25,1.3,2.45,.99,.85),(.12,.25,1.3,2.45,.99,.85),(-2.55,.27,1.3,2.45,.99,.85),(-2.72,.31,1.3,2.43,.975,.84),(-2.78,.36,1.3,2.38,.95,.82)]
+car('car_van',5.6,1.98,van,.36,(1.85,-1.75),win=(4,5),cab=(4,8,.35),seams=(1.55,.16,-1.05),back=(1.12,.06,.20,.83))
+_v=bpy.data.objects['car_van']; d=M()
+for s in(-1,1): d.box((s*.38,-2.80,1.75),(.56,.015,.55),glass,bev=.004)
+d.tube((0,-2.80,.5),(0,-2.80,2.25),.007,black,4); e=d.obj('vb'); bpy.ops.object.select_all(action='DESELECT'); _v.select_set(True); e.select_set(True); bpy.context.view_layer.objects.active=_v; bpy.ops.object.join()
 # box truck
-o=car('car_truck',2.4,2.1,[(3.4,.5,.95,.95,.88,.7),(3.32,.4,1.2,1.2,.98,.8),(2.95,.4,1.4,1.4,1.02,.8),(2.45,.4,1.45,2.3,1.03,.86),(2.1,.4,1.45,2.42,1.03,.88),(1.3,.4,1.45,2.42,1.03,.88),(1.2,.45,1.45,2.4,1.02,.87)],.45,(2.55,-1.9),win=(3,4),cab=(3,5,1.5))
+o=car('car_truck',2.4,2.1,[(3.4,.5,.95,.95,.88,.7),(3.32,.4,1.2,1.2,.98,.8),(2.95,.4,1.4,1.4,1.02,.8),(2.45,.4,1.45,2.3,1.03,.86),(2.1,.4,1.45,2.42,1.03,.88),(1.3,.4,1.45,2.42,1.03,.88),(1.2,.45,1.45,2.4,1.02,.87)],.45,(2.55,-1.9),win=(3,4),cab=(3,5,1.75),seams=(2.35,1.35),back=(.9,.08,.06,.7))
 d=M(); d.box((0,-1.15,2.15),(2.35,4.5,2.5),white,bev=.04); d.box((0,-1.15,.75),(1.0,4.6,.25),dark); d.box((0,-3.42,2.1),(2.1,.03,2.25),mat('rolldoor','#c9c9c6',.5,.2)); 
 for s in(-1,1): d.box((s*1.0,-3.42,.8),(.2,.05,.15),lampr); d.lathe([(0,-.1),(.4,-.11),(.45,-.07),(.45,.07),(.4,.11),(0,.09)],(s*.75,-1.9,.45),black,18,'X')
 e=d.obj('tb'); bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); e.select_set(True); bpy.context.view_layer.objects.active=o; bpy.ops.object.join()
@@ -288,7 +322,11 @@ d.obj('fireescape')
 d=M(); bs=mat('brownstone','#6b4737',.85)
 for q in range(8): d.box((0,.15+.29*(7-q)/1.0*1,.0875*(q+1)-0),(1.7,.3,.175*(q+1)),bs)
 for s in(-1,1): d.box((s*.98,1.2,.75),(.25,2.5,.35),bs,rot=Matrix.Rotation(-.55,3,'X'),bev=.03); d.box((s*.98,2.4,.55),(.36,.36,1.1),bs,bev=.05)
-d.obj('stoop')
+ir=mat('iron','#151516',.5,.5)
+for s in(-1,1):
+    P=[V((s*.98,.12,2.25)),V((s*.98,.45,2.2)),V((s*.98,2.35,1.08+.35)),V((s*.98,2.52,1.32))]; d.path(P,.03,ir,6); d.tube((s*.98,2.42,1.05),(s*.98,2.42,1.42),.035,ir,6)
+    for q in range(11): t=q/10; y=.3+t*2.0; d.tube((s*.98,y,1.72-.62*y/1.0*.62-.12),(s*.98,y,2.24-(y-.3)*.38),.011,ir,4)
+d.box((0,.1,.7),(1.7,.24,1.4),bs); d.obj('stoop')
 # street vendor cart
 d=M(); d.box((0,0,.85),(2.2,1.0,.9),steel,bev=.03); d.box((0,0,1.33),(2.3,1.1,.06),steel,bev=.01)
 for s in(-1,1): d.lathe([(0,-.05),(.24,-.05),(.24,.05),(0,.05)],(s*.7,.5,.24),black,16,'Y'); d.lathe([(0,-.05),(.24,-.05),(.24,.05),(0,.05)],(s*.7,-.5,.24),black,16,'Y')
@@ -311,10 +349,10 @@ def tree(name,H0,H1,spread,n,seed,card):
     d.tube((0,0,-.2),(0,0,.15),.24*H1/10,bark,10,r2=.17*H1/10,cap=False); grow(V((0,0,.1)),V((0,0,1)),H0,.155*H1/10,0)
     random.shuffle(tips); c=sum(tips,V())/len(tips)
     for i in range(n):
-        p=tips[i%len(tips)]+V([random.gauss(0,.42) for _ in range(3)]); s=card*random.uniform(.75,1.25); R=Matrix.Rotation(random.uniform(0,6.28),3,'Z')@Matrix.Rotation(random.uniform(-.9,.9),3,'X')@Matrix.Rotation(random.uniform(0,6.28),3,'Y')
+        p=tips[i%len(tips)]+V([random.gauss(0,.5) for _ in range(3)]); s=card*random.uniform(.75,1.25); R=Matrix.Rotation(random.uniform(0,6.28),3,'Z')@Matrix.Rotation(random.uniform(-.9,.9),3,'X')@Matrix.Rotation(random.uniform(0,6.28),3,'Y')
         d.quad([p+R@V((x*s/2,0,z*s/2)) for x,z in((-1,-1),(1,-1),(1,1),(-1,1))],leaf,[(0,0),(1,0),(1,1),(0,1)])
     d.obj(name)
-tree('treeA',3.0,10,.75,430,3,1.55); tree('treeB',2.5,8,1.0,360,11,1.4); tree('treeC',2.1,6,.55,240,29,1.15)
+tree('treeA',3.0,10,.75,620,3,1.6); tree('treeB',2.5,8,1.0,560,11,1.5); tree('treeC',2.1,6,.55,400,29,1.2)
 # ================= far versions of small props, drawn beyond about 60 m
 d=M(); fw,fd=3.3,1.05; d.box((0,fd/2,0),(fw,fd,.05),fe); d.box((0,fd,.95),(fw,.04,.04),fe); d.box((0,fd,.5),(fw,.03,.03),fe)
 for s in(-1,1): d.box((s*fw/2,fd/2,.95),(.04,fd,.04),fe)
@@ -336,3 +374,6 @@ for n in('car_sedan','car_suv','car_taxi','car_van','car_truck','car_bus'):
 bpy.ops.wm.save_as_mainfile(filepath='/home/user/nyc/out/props.blend')
 export('/home/user/nyc/out/props.glb')
 for o in []: print(o.name,sum(len(p.vertices)-2 for p in o.data.polygons),[round(x,2) for x in o.dimensions])
+
+import gzip,base64,json
+json.dump([base64.b64encode(gzip.compress(open('/home/user/nyc/out/props.glb','rb').read(),9,mtime=0)).decode()],open('/home/user/nyc/game/assets/props.json','w'))

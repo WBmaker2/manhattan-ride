@@ -1,7 +1,12 @@
 // Road paint, covers, cracks and kerbs for one 128 m tile, as geometry so that they stay sharp under the wheels. Runs in the worker.
 import { C, hash, dec, at, layout } from './data.js';
-export const KIND = { paint: 0, cover: 1, patch: 2, crack: 3, drain: 4, bike: 5, arrow: 6, turnL: 7, turnR: 8 };
-const WHITE = [214, 212, 202], YELLOW = [214, 160, 38], GREEN = [58, 118, 72], DARK = [30, 30, 32];
+export const KIND = { paint: 0, cover: 1, patch: 2, crack: 3, drain: 4, bike: 5, arrow: 6, turnL: 7, turnR: 8, cobble: 9, bus: 10 };
+/** Streets that still have their granite setts, with the stretch (z in metres) where they do. */
+const SETTS = { 'Greene Street': [3500, 4400], 'Mercer Street': [3500, 4400], 'Wooster Street': [3500, 4400], 'Crosby Street': [3500, 4400], 'Bond Street': [3200, 3600], 'Harrison Street': 0, 'Jay Street': 0, 'Staple Street': 0, 'Vestry Street': 0, 'Laight Street': 0, 'Hubert Street': 0, 'Collister Street': 0, 'Gansevoort Street': 0, 'Little West 12th Street': 0, 'Stone Street': 0, 'South William Street': 0, 'Mill Lane': 0, 'Peck Slip': 0, 'Front Street': [5300, 5700], 'Water Street': [5250, 5600], 'Washington Mews': 0, 'MacDougal Alley': 0, 'Bank Street': [1900, 2700] };
+export const sett = (e, name) => { const q = SETTS[name]; return q === 0 || !!q && e.p[1] > q[0] && e.p[1] < q[1]; };
+/** Avenues and crosstown streets with red bus lanes. */
+export const BUSLANE = new Set(['1st Avenue', '2nd Avenue', '3rd Avenue', 'Lexington Avenue', 'Madison Avenue', '5th Avenue', '6th Avenue', '8th Avenue', 'East 34th Street', 'West 34th Street', 'East 14th Street', 'West 14th Street', 'Broadway']);
+const WHITE = [214, 212, 202], YELLOW = [214, 160, 38], GREEN = [58, 118, 72], DARK = [30, 30, 32], BUS = [124, 44, 38];
 class Quads {
   constructor(x0, z0, size, gh) { Object.assign(this, { x0, z0, x1: x0 + size, z1: z0 + size, gh, p: [], u: [], c: [], x: [] }); }
   has(x, z) { return x >= this.x0 && x < this.x1 && z >= this.z0 && z < this.z1; }
@@ -10,14 +15,16 @@ class Quads {
 }
 const A = [], B = [], M = [];
 /** A strip of width w at sideways offset o, from s0 to s1 along the edge. dash = [on, off]. */
-function ribbon(Q, e, o, w, s0, s1, col, kind = 0, dash = null) {
-  const step = dash ? dash[0] : 4, gap = dash ? dash[1] : 0;
+function ribbon(Q, e, o, w, s0, s1, col, kind = 0, dash = null, u = 0) {
+  const step = dash ? dash[0] : kind > 8 ? 2 : 4, gap = dash ? dash[1] : 0;
   for (let a = s0; a < s1 - .05; a += step + gap) {
     const b = Math.min(s1, a + step); at(e, (a + b) / 2, M); if (!Q.has(M[0] - M[3] * o, M[1] + M[2] * o)) continue;
     at(e, a, A); at(e, b, B); const l = o - w / 2, r = o + w / 2;
-    Q.add([[A[0] - A[3] * l, A[1] + A[2] * l], [A[0] - A[3] * r, A[1] + A[2] * r], [B[0] - B[3] * r, B[1] + B[2] * r], [B[0] - B[3] * l, B[1] + B[2] * l]], [[0, a], [w, a], [w, b], [0, b]], col, kind);
+    Q.add([[A[0] - A[3] * l, A[1] + A[2] * l], [A[0] - A[3] * r, A[1] + A[2] * r], [B[0] - B[3] * r, B[1] + B[2] * r], [B[0] - B[3] * l, B[1] + B[2] * l]], [[u, a], [u + w, a], [u + w, b], [u, b]], col, kind);
   }
 }
+/** A whole lane or carriageway, in strips narrow enough to follow the ground. */
+function wide(Q, e, o, w, s0, s1, col, kind) { const n = Math.ceil(w / 1.7), d = w / n; for (let i = 0; i < n; i++) ribbon(Q, e, o - w / 2 + d * (i + .5), d + .01, s0, s1, col, kind, null, d * i); }
 /** One symbol w wide and len long, centred at (s, o) and reading in direction dir. */
 function stamp(Q, e, s, o, w, len, col, kind, dir = 1) {
   at(e, s, M); const x = M[0] - M[3] * o, z = M[1] + M[2] * o; if (!Q.has(x, z)) return; const tx = M[2] * dir, tz = M[3] * dir, q = (u, v) => [x + tx * v * len - tz * u * w, z + tz * v * len + tx * u * w, .014];
@@ -25,7 +32,9 @@ function stamp(Q, e, s, o, w, len, col, kind, dir = 1) {
 }
 function edgeMarks(Q, e, name, walks) {
   const ly = layout(e, name), a = e.ta ? e.ta + 5 : 0, b = e.L - (e.tb ? e.tb + 5 : 0);
+  if (sett(e, name)) wide(Q, e, 0, e.w * 2 - .1, 0, e.L, DARK, KIND.cobble);
   if (b > a) {
+    if (BUSLANE.has(name) && e.w > 6.5 && ly.lanes.length > 1) { const q = ly.lanes.filter(l => l.d > 0).pop(), w = 3.05; for (const s of e.ow ? [1] : [1, -1]) if (ly.lanes.length > (e.ow ? 1 : 2)) wide(Q, e, s * q.o, w, a, b, BUS, KIND.bus); }
     if (ly.bike) { const o = -e.w + 1.25, d = e.ow; ribbon(Q, e, o, 1.9, a, b, GREEN); for (const q of [2.3, 2.95, .2]) ribbon(Q, e, -e.w + q, q === .2 ? .1 : .13, a, b, WHITE); for (let s = a + 6; s < b - 4; s += 46) { stamp(Q, e, s, o, 1.15, 1.9, WHITE, KIND.bike, d); stamp(Q, e, s + d * 2.6, o, .9, 1.6, WHITE, KIND.arrow, d); } }
     if (e.ow) for (let i = 1; i < ly.lanes.length; i++) ribbon(Q, e, (ly.lanes[i - 1].o + ly.lanes[i].o) / 2, .13, a, b, WHITE, 0, [3, 6]);
     else if (e.w > 3.6) { ribbon(Q, e, -.13, .11, a, b, YELLOW); ribbon(Q, e, .13, .11, a, b, YELLOW); const r = ly.lanes.filter(l => l.d > 0); for (let i = 1; i < r.length; i++) for (const s of [1, -1]) ribbon(Q, e, s * (r[i - 1].o + r[i].o) / 2, .13, a, b, WHITE, 0, [3, 6]); }
@@ -38,9 +47,9 @@ function edgeMarks(Q, e, name, walks) {
     const inb = end ? e.ow >= 0 : e.ow <= 0; if (!inb) continue; const s = end ? s0 - 1.5 : s1 + 1.1, l = e.ow ? -e.w + .4 : end ? .25 : -e.w + .4, r = e.ow ? e.w - .4 : end ? e.w - .4 : -.25; ribbon(Q, e, (l + r) / 2, r - l, s, s + .42, WHITE);
     if (e.k <= 4 && e.L > 60) { const ls = ly.lanes.filter(q => e.ow || (q.d > 0) === !!end), d = end ? 1 : -1; ls.forEach((q, i) => { const side = (q.o - (ls[0].o + ls[ls.length - 1].o) / 2) * d, kd = ls.length < 2 || side === 0 ? KIND.arrow : i === 0 || i === ls.length - 1 ? (side < 0 ? KIND.turnL : KIND.turnR) : KIND.arrow; stamp(Q, e, s - d * 9, q.o, 1.5, 3.2, WHITE, kd, d); }); }
   }
-  for (let i = 0, n = e.L / 13 | 0; i < n; i++) { // covers, patches and cracks
-    const s = (i + hash(e.id * 7 + i)) * 13, o = (hash(e.id * 11 + i) - .5) * e.w * 1.5, h = hash(e.id * 13 + i); if (s > e.L - 2) continue;
-    if (h < .34) stamp(Q, e, s, o, .84, .84, DARK, KIND.cover, 1); else if (h < .52) stamp(Q, e, s, o, 1.6 + hash(i) * 1.6, 3 + hash(i + 9) * 5, DARK, KIND.patch, 1); else stamp(Q, e, s, o, 3.4, 5 + h * 5, DARK, KIND.crack, h < .75 ? 1 : -1);
+  for (let i = 0, n = sett(e, name) ? 0 : e.L / 9 | 0; i < n; i++) { // covers, patches and cracks
+    const s = (i + hash(e.id * 7 + i)) * 9, o = (hash(e.id * 11 + i) - .5) * e.w * 1.5, h = hash(e.id * 13 + i); if (s > e.L - 2) continue;
+    if (h < .28) stamp(Q, e, s, o, .84, .84, DARK, KIND.cover, 1); else if (h < .62) stamp(Q, e, s, o, 1.2 + hash(e.id + i) * 2.2, 2 + hash(e.id * 3 + i) ** 2 * 14, DARK, KIND.patch, 1); else stamp(Q, e, s, o, 3.4, 5 + h * 5, DARK, KIND.crack, h < .75 ? 1 : -1);
   }
   if (e.k >= 2 && e.k <= 6) for (const [t, q] of [[e.ta, e.ta + 6.5], [e.tb, e.L - e.tb - 6.5]]) if (t && e.L > 40) for (const sd of [1, -1]) stamp(Q, e, q, sd * (e.w - .38), .62, .95, DARK, KIND.drain, 1);
 }
