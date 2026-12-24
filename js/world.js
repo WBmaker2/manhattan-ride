@@ -45,8 +45,8 @@ const model = async (L, url) => { const r = await fetch(url); if (!r.ok) throw n
 export class World {
   constructor(scene, renderer) { this.scene = scene; this.r = renderer; this.far = new Map(); this.near = new Map(); this.mid = new Map(); this.tiles = new Map(); this.busy = 0; this.queue = new Map(); this.gid = 0; this.wait = new Map(); this.lastP = [1e9, 1e9]; this.q = { near: 430, tile: 175, tree: 105, imp: 620, detail: 1024 }; }
   async load(cb) {
-    const P = { city: 0, a: 0 }, up = () => cb(P.city * .6 + P.a * .4), L = new GLTFLoader(); let done = 0; const step = p => p.then(v => { P.a = ++done / 7; up(); return v; });
-    const [buf, fc, fn, props, lm, hero, leaf, imp] = await Promise.all([fetchBytes('data/city.json', 15.7e6, f => { P.city = f; up(); }), step(layers('assets/fac_c.webp', 21, true)), step(layers('assets/fac_n.webp', 21, false)), step(model(L, 'assets/props.json')), step(model(L, 'assets/landmarks.json')), step(model(L, 'assets/heroes.json')), step(loadTex('assets/leaf.png')), step(loadTex('assets/treeimp.png'))]);
+    const P = { city: 0, a: 0 }, up = () => cb(P.city * .6 + P.a * .4), L = new GLTFLoader(); let done = 0; const step = p => p.then(v => { P.a = ++done / 8; up(); return v; });
+    const [buf, fc, fn, props, lm, hero, leaf, imp, rides] = await Promise.all([fetchBytes('data/city.json', 15.7e6, f => { P.city = f; up(); }), step(layers('assets/fac_c.webp', 21, true)), step(layers('assets/fac_n.webp', 21, false)), step(model(L, 'assets/props.json')), step(model(L, 'assets/landmarks.json')), step(model(L, 'assets/heroes.json')), step(loadTex('assets/leaf.png')), step(loadTex('assets/treeimp.png')), step(model(L, 'assets/rides.json'))]);
     const city = this.city = JSON.parse(new TextDecoder().decode(buf)); clearBridges(city); this.gh = makeTerrain(city.grid, city.h);
     this.edges = city.edges.map((e, i) => { const o = makeEdge(e, i); o.name = city.names[e[5]] || ''; return o; });
     this.nodes = Float32Array.from(city.nodes, v => v / 10); this.adj = Array.from({ length: city.nodes.length / 2 }, () => []); this.edges.forEach(e => { this.adj[e.a].push([e, 0]); this.adj[e.b].push([e, 1]); });
@@ -58,7 +58,7 @@ export class World {
     joinBridges(this);
     this.ec = new Map(); this.edges.forEach(e => { const s = new Set(), o = []; for (let d = 0; d <= e.L; d += 60) { at(e, d, o); s.add(Math.floor(o[0] / 128) + ',' + Math.floor(o[1] / 128)); } at(e, e.L, o); s.add(Math.floor(o[0] / 128) + ',' + Math.floor(o[1] / 128)); for (const k of s) this.ec.has(k) ? this.ec.get(k).push(e) : this.ec.set(k, [e]); });
     this.nc = new Map(); for (let i = 0; i < this.adj.length; i++) if (city.sig[i]) { const k = Math.floor(this.nodes[2 * i] / 128) + ',' + Math.floor(this.nodes[2 * i + 1] / 128); this.nc.has(k) ? this.nc.get(k).push(i) : this.nc.set(k, [i]); }
-    this.fac = facadeMaterial(fc, fn); this.propMat = propMaterial(false); this.pedMat = propMaterial(true); this.props = {}; props.scene.children.slice().forEach(o => this.props[o.name] = o);
+    this.fac = facadeMaterial(fc, fn); this.propMat = propMaterial(false); this.pedMat = propMaterial(true); this.props = {}; props.scene.children.slice().forEach(o => this.props[o.name] = o); rides.scene.children.slice().forEach(o => this.props[o.name] = o);
     this.worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }); this.inbox = []; this.worker.onmessage = e => { this.smooth && e.data.t !== 'ready' ? this.inbox.push(e.data) : this.msg(e.data); }; this.worker.onerror = e => { this.err = e.message; console.error('worker', e.message, e.filename, e.lineno); };
     this.worker.postMessage({ t: 'init', buf }, [buf]); await new Promise(r => this.onready = r);
     this.signTextures(); this.setupPools(leaf, imp); this.landmarks(lm.scene); this.heroes(hero.scene); this.statics(); this.bridges = new BridgeView(this, this.scene); this.worker.postMessage({ t: 'outer' });

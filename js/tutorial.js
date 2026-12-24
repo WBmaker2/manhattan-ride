@@ -5,9 +5,9 @@ const HOW = {
   pad: { go: () => '오른쪽 트리거를 당겨 페달을 밟아 보세요', turn: () => '왼쪽 스틱을 양옆으로 기울여 보세요', stop: () => '왼쪽 트리거를 당겨 멈춰 보세요', bell: () => 'X 버튼으로 벨을 울려 보세요' } };
 const STEPS = [['go', '출발'], ['turn', '핸들'], ['stop', '브레이크'], ['bell', '벨']];
 export class Tutorial {
-  constructor({ el, title, text, bar, skip, input, done }) { Object.assign(this, { el, title, text, bar, input, done, on: false }); skip.onclick = () => this.end(false); }
+  constructor({ el, title, text, bar, skip, input, done, motor }) { Object.assign(this, { el, title, text, bar, input, done, motor, on: false }); skip.onclick = () => this.end(false); }
   start(touch) { this.on = true; this.i = 0; this.p = 0; this.lr = [0, 0]; this.pause = 0; this.rang = false; if (touch) this.input.last = 'touch'; this.el.hidden = false; this.paint(); }
-  paint() { const [k, n] = STEPS[this.i], h = HOW[this.input.last] || HOW.key; this.title.textContent = `${this.i + 1}/${STEPS.length} ${n}`; this.text.innerHTML = h[k](this.input); this.dev = this.input.last; }
+  paint() { const [k, n] = STEPS[this.i], h = HOW[this.input.last] || HOW.key; const w = s => this.motor?.() ? s.replace('페달을 밟아', '가속해').replace('페달 버튼', '가속 버튼').replace('벨을', '경적을').replace('벨 버튼', '경적 버튼').replace(/^벨$/, '경적') : s; this.title.textContent = `${this.i + 1}/${STEPS.length} ${w(n)}`; this.text.innerHTML = w(h[k](this.input)); this.dev = this.input.last; }
   bell() { this.rang = true; }
   step(dt, player, out) {
     if (!this.on) return; if (this.dev !== this.input.last) this.paint(); if (this.pause > 0) { if ((this.pause -= dt) <= 0) { if (++this.i >= STEPS.length) return this.end(true); this.p = 0; this.rang = false; this.paint(); } this.bar.style.width = (this.pause > 0 ? 100 : 0) + '%'; return; }
