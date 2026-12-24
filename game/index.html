@@ -3,7 +3,7 @@
 <meta name="claude:search" content="실제 지도와 건물 데이터로 만든 3D 맨하탄 섬을 자전거, 오토바이, 자동차로 달리고 헬리콥터로 날아다니는 브라우저 시뮬레이션 게임. 자유 주행, 랜드마크 투어, 배달, 센트럴 파크 타임트라이얼 모드가 있고 낮과 밤, 교통, 보행자, 지도와 길 안내를 갖췄다. Manhattan bicycle riding simulator, 3D New York city cycling game.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&family=Overpass:wght@600;700;900&display=swap">
-<script type="importmap">{"imports":{"three":"./lib/three.module.js"}}</script>
+<script type="importmap">{"imports":{"three":"./lib/three.module.js","./js/air.js":"./js/air.js?v=8dd9eba1","./js/audio.js":"./js/audio.js?v=5defee50","./js/autopilot.js":"./js/autopilot.js?v=b6ea49d4","./js/board.js":"./js/board.js?v=6185390a","./js/bridges.js":"./js/bridges.js?v=09d4ee21","./js/bridgeway.js":"./js/bridgeway.js?v=add1ff05","./js/data.js":"./js/data.js?v=4238ca89","./js/ghost.js":"./js/ghost.js?v=b1730967","./js/guide.js":"./js/guide.js?v=3b849200","./js/heli.js":"./js/heli.js?v=f817a161","./js/input.js":"./js/input.js?v=dfeffb81","./js/marks.js":"./js/marks.js?v=4e60a47d","./js/materials.js":"./js/materials.js?v=263aab16","./js/photo.js":"./js/photo.js?v=d17d0a5d","./js/places.js":"./js/places.js?v=e5d215d5","./js/player.js":"./js/player.js?v=8641918c","./js/rides.js":"./js/rides.js?v=c1b9879f","./js/shop.js":"./js/shop.js?v=16768ef4","./js/traffic.js":"./js/traffic.js?v=c0ffb876","./js/tutorial.js":"./js/tutorial.js?v=f0a43045","./js/weather.js":"./js/weather.js?v=fddc21d9","./js/world.js":"./js/world.js?v=294f4c3e"}}</script>
 <style>
 :root{--g:#00674b;--gd:#004b37;--r:#d6322e;--ink:#12201b;--p:#f3f5ef;color-scheme:light}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
@@ -85,4 +85,4 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
 <div id="rank" class="panel" hidden><div><h2>기록과 순위</h2><p id="rs"></p><div class="tabs" role="tablist"><button role="tab" data-course="park">센트럴 파크</button><button role="tab" data-course="bridge">브루클린 브리지</button></div><div class="row"><label for="rride">탈것</label><select id="rride"><option value="bike">자전거</option><option value="moto">오토바이</option><option value="car">자동차</option></select></div><ol class="rank" id="rl"></ol><div class="row"><label for="nick">순위표 이름</label><input id="nick" type="text" maxlength="16" placeholder="라이더"></div><div class="two"><button id="rclose" class="go">닫기</button></div></div></div>
 <div id="shop" class="panel" hidden><div><h2>꾸미기</h2><p>배달로 번 돈 <b id="cash"></b></p><div id="items"></div><div class="two"><button id="sclose" class="go">완료</button></div></div></div>
 <div id="toast" role="status" hidden></div>
-<script type="module" src="js/main.js"></script></body></html>
+<script type="module" src="js/main.js?v=30b42f6f"></script></body></html>
