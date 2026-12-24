@@ -234,7 +234,7 @@ function ride(dt) {
 function tick(dt) {
   let fx, fz; const live = mode === 'ride' && !paused && $('map').hidden; if (!photo.on) U.uTime.value += dt;
   if (mode === 'menu') [fx, fz] = menuCam(dt); else { if (live) ride(dt); else if (mode === 'ride') input.poll(); if (mode === 'shop') { shopCam(dt); traffic.draw(player, U.uNight.value, cam.position); } fx = player.x; fz = player.z; }
-  if (weather.step(photo.on ? 0 : dt, cam.position, scene.fog.color)) time(set.hour, true); if (mode !== 'load') world.stream(fx, fz, 2); sky.follow({ x: fx, y: player?.way ? player.y : world.gh(fx, fz), z: fz }, cam.position);
+  if (weather.step(photo.on ? 0 : dt, cam.position, scene.fog.color)) time(set.hour, true); if (mode !== 'load') world.stream(fx, fz, 2); world.heroLod(cam.position.x, cam.position.z, Math.round(set.season)); sky.follow({ x: fx, y: player?.way ? player.y : world.gh(fx, fz), z: fz }, cam.position);
 }
 let last = 0; function loop(t) { requestAnimationFrame(loop); const raw = (t - last) / 1000; last = t; if (document.hidden) return; const dt = Math.min(.1, Math.max(.001, raw)); if (mode === 'load') { sky.follow(player.g.position, cam.position); return; } if (mode === 'ride' && !paused) keepPace(raw, dt); tick(dt); draw(); }
 // ---------------------------------------------------------------- boot

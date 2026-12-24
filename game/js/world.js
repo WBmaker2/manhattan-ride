@@ -38,13 +38,13 @@ class Pool { // instanced prop with per-instance vec4
   end() { this.m.count = this.n; this.m.visible = this.n > 0; this.m.instanceMatrix.needsUpdate = true; this.t.needsUpdate = true; }
 }
 export { Pool, flat, wayY };
-/** Blender exports are shipped as base64 GLB inside JSON, because hosts often force .glb files to download. */
-const model = async (L, url) => { const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status); const s = atob((await r.json())[0]), b = new Uint8Array(s.length); for (let i = 0; i < b.length; i++) b[i] = s.charCodeAt(i); return L.parseAsync(b.buffer, ''); };
+/** Blender exports are shipped as gzipped base64 GLB inside JSON, because hosts often force .glb files to download. */
+const model = async (L, url) => { const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status); const s = atob((await r.json())[0]), b = new Uint8Array(s.length); for (let i = 0; i < b.length; i++) b[i] = s.charCodeAt(i); const g = b[0] === 0x1f ? await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : b.buffer; return L.parseAsync(g, ''); };
 export class World {
   constructor(scene, renderer) { this.scene = scene; this.r = renderer; this.far = new Map(); this.near = new Map(); this.mid = new Map(); this.tiles = new Map(); this.busy = 0; this.queue = new Map(); this.gid = 0; this.wait = new Map(); this.lastP = [1e9, 1e9]; this.q = { near: 430, tile: 175, tree: 105, imp: 620, detail: 1024 }; }
   async load(cb) {
-    const P = { city: 0, a: 0 }, up = () => cb(P.city * .6 + P.a * .4), L = new GLTFLoader(); let done = 0; const step = p => p.then(v => { P.a = ++done / 6; up(); return v; });
-    const [buf, fc, fn, props, lm, leaf, imp] = await Promise.all([fetchBytes('data/city.json', 15.7e6, f => { P.city = f; up(); }), step(layers('assets/fac_c.webp', 21, true)), step(layers('assets/fac_n.webp', 21, false)), step(model(L, 'assets/props.json')), step(model(L, 'assets/landmarks.json')), step(loadTex('assets/leaf.png')), step(loadTex('assets/treeimp.png'))]);
+    const P = { city: 0, a: 0 }, up = () => cb(P.city * .6 + P.a * .4), L = new GLTFLoader(); let done = 0; const step = p => p.then(v => { P.a = ++done / 7; up(); return v; });
+    const [buf, fc, fn, props, lm, hero, leaf, imp] = await Promise.all([fetchBytes('data/city.json', 15.7e6, f => { P.city = f; up(); }), step(layers('assets/fac_c.webp', 21, true)), step(layers('assets/fac_n.webp', 21, false)), step(model(L, 'assets/props.json')), step(model(L, 'assets/landmarks.json')), step(model(L, 'assets/heroes.json')), step(loadTex('assets/leaf.png')), step(loadTex('assets/treeimp.png'))]);
     const city = this.city = JSON.parse(new TextDecoder().decode(buf)); clearBridges(city); this.gh = makeTerrain(city.grid, city.h);
     this.edges = city.edges.map((e, i) => { const o = makeEdge(e, i); o.name = city.names[e[5]] || ''; return o; });
     this.nodes = Float32Array.from(city.nodes, v => v / 10); this.adj = Array.from({ length: city.nodes.length / 2 }, () => []); this.edges.forEach(e => { this.adj[e.a].push([e, 0]); this.adj[e.b].push([e, 1]); });
@@ -58,7 +58,7 @@ export class World {
     this.fac = facadeMaterial(fc, fn); this.propMat = propMaterial(false); this.pedMat = propMaterial(true); this.props = {}; props.scene.children.slice().forEach(o => this.props[o.name] = o);
     this.worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }); this.inbox = []; this.worker.onmessage = e => { this.smooth && e.data.t !== 'ready' ? this.inbox.push(e.data) : this.msg(e.data); }; this.worker.onerror = e => { this.err = e.message; console.error('worker', e.message, e.filename, e.lineno); };
     this.worker.postMessage({ t: 'init', buf }, [buf]); await new Promise(r => this.onready = r);
-    this.signTextures(); this.setupPools(leaf, imp); this.landmarks(lm.scene); this.statics(); this.bridges = new BridgeView(this, this.scene); this.worker.postMessage({ t: 'outer' });
+    this.signTextures(); this.setupPools(leaf, imp); this.landmarks(lm.scene); this.heroes(hero.scene); this.statics(); this.bridges = new BridgeView(this, this.scene); this.worker.postMessage({ t: 'outer' });
     this.farKeys = Object.keys(city.chunks);
   }
   signTextures() {
@@ -97,6 +97,22 @@ export class World {
         else { m.side = THREE.DoubleSide; if (m.name === 'crownsteel') { m.color.multiplyScalar(.5); m.roughness = .42; } if (/LIT|BEACON|LAMP|TORCH/.test(m.name)) { m.userData.night = true; (this.nightMats ||= new Set()).add(m); } }
         o.castShadow = o.receiveShadow = true; o.matrixAutoUpdate = false; }); this.scene.add(n); });
   }
+  /** Landmarks built on their real footprints. Each has a mass (always drawn) and a detail part (drawn close by); materials are merged so that one landmark costs only a few draw calls. */
+  heroes(root) {
+    this.hero = []; const M = this.heroMats = { stone: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .84, side: THREE.DoubleSide }), metal: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .34, metalness: .85, side: THREE.DoubleSide }), glass: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .1, metalness: .35, side: THREE.DoubleSide }), lit: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .4, side: THREE.DoubleSide, emissive: 0xffffff }) };
+    M.pane = new THREE.MeshStandardMaterial({ color: 0x1c242b, roughness: .12, metalness: .3, side: THREE.DoubleSide, emissive: 0xffcf8a }); M.lit.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= vColor.rgb;'); }; (this.nightMats ||= new Set()).add(M.lit).add(M.pane);
+    for (const n of root.children.slice()) {
+      n.updateMatrixWorld(true); const B = {}, det = n.name.endsWith('_d'), box = new THREE.Box3();
+      n.traverse(o => { if (!o.isMesh) return; const m = o.material, g = o.geometry, c = g.attributes.position.count, f = /^FAC(\d+)_?(..)?(..)?(..)?/.exec(m.name), ad = /^SCREEN(\d+)/.exec(m.name); g.applyMatrix4(o.matrixWorld); g.computeBoundingBox(); box.union(g.boundingBox); const uv = g.attributes.uv; g.deleteAttribute('tangent');
+        if (f) { const l = +f[1], [w, h] = TILE[l], U3 = new Float32Array(c * 3), I = new Uint8Array(c * 4), T = new Uint8Array(c * 4), t = f[2] ? [2, 3, 4].map(i => parseInt(f[i], 16)) : [127, 127, 127], y0 = n.position.y; for (let i = 0; i < c; i++) { U3.set([uv.getX(i) / w, (1 - uv.getY(i)) / h, g.attributes.position.getY(i) - y0], i * 3); I.set([l, 77, 2, 0], i * 4); T.set([...t, 255], i * 4); } g.setAttribute('aU', new THREE.BufferAttribute(U3, 3)); g.setAttribute('aI', new THREE.BufferAttribute(I, 4)); g.setAttribute('aT', new THREE.BufferAttribute(T, 4, true)); g.deleteAttribute('uv'); (B.fac ||= []).push(g); return; }
+        const C3 = new Float32Array(c * 3), dim = /LIT/.test(m.name) ? 1 : .86, v = ad ? [+ad[1], 1, 1] : [m.color.r * dim, m.color.g * dim, m.color.b * dim]; for (let i = 0; i < c; i++) C3.set(v, i * 3); g.setAttribute('color', new THREE.BufferAttribute(C3, 3)); if (!ad) g.deleteAttribute('uv');
+        (B[ad ? 'ad' : m.name === 'WINLIT' ? 'pane' : /^(\w*LIT)/.test(m.name) ? 'lit' : m.metalness > .5 ? 'metal' : m.roughness < .3 ? 'glass' : 'stone'] ||= []).push(g); });
+      const G = new THREE.Group(); G.name = n.name; for (const [k, gs] of Object.entries(B)) { const o = new THREE.Mesh(gs.length > 1 ? mergeGeometries(gs) : gs[0], k === 'fac' ? this.fac : k === 'ad' ? this.adMat : M[k]); o.castShadow = k !== 'ad' && k !== 'glass' && k !== 'pane'; o.receiveShadow = true; o.matrixAutoUpdate = false; G.add(o); }
+      const c = box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3()); this.hero.push({ G, name: n.name, det, x: c.x, z: c.z, r: Math.hypot(s.x, s.z) / 2 }); this.scene.add(G);
+    }
+  }
+  /** Small carving disappears beyond the distance at which it is smaller than a pixel or two. */
+  heroLod(x, z, season) { for (const h of this.hero) { const xm = h.name === 'LM_xmas'; if (h.det || xm) h.G.visible = Math.hypot(h.x - x, h.z - z) - h.r < (xm ? 700 : 340) && (!xm || season === 3); } }
   geo(g) { const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.BufferAttribute(g.p, 3)); b.setAttribute('normal', new THREE.BufferAttribute(g.n, 4, true)); b.setAttribute('aU', new THREE.BufferAttribute(g.u, 3)); b.setAttribute('aI', new THREE.BufferAttribute(g.i, 4)); b.setAttribute('aT', new THREE.BufferAttribute(g.t, 4, true)); b.setIndex(new THREE.BufferAttribute(g.x, 1)); b.computeBoundingSphere(); return b; }
   qgeo(g, uv = true) { const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.BufferAttribute(g.p, 3)); b.setAttribute('uv', new THREE.BufferAttribute(g.u, 2)); b.setAttribute('color', new THREE.BufferAttribute(g.c, 3)); b.setIndex(new THREE.BufferAttribute(g.x, 1)); b.computeVertexNormals(); return b; }
   statics() {
@@ -180,7 +196,7 @@ export class World {
   walls(x, z) {
     const G = 32, k = Math.floor(x / G) + ',' + Math.floor(z / G); if (this.wk === k) return this.wl; this.wk = k; const o = [], push = (ax, az, bx, bz) => { if (Math.max(ax, bx) > x - 40 && Math.min(ax, bx) < x + 40 && Math.max(az, bz) > z - 40 && Math.min(az, bz) < z + 40) o.push([ax, az, bx, bz]); };
     for (let i = Math.floor((x - 60) / C); i <= Math.floor((x + 60) / C); i++) for (let j = Math.floor((z - 60) / C); j <= Math.floor((z + 60) / C); j++) { const ch = this.city.chunks[i + ',' + j]; if (!ch) continue; ch.w ||= ch.b.filter(b => b[2] < 28).flatMap(b => b[9].map(dec)); const X = i * C, Z = j * C; for (const r of ch.w) for (let q = 0, n = r.length; q < n; q += 2) { const u = (q + 2) % n; push(r[q] + X, r[q + 1] + Z, r[u] + X, r[u + 1] + Z); } }
-    for (const [n, c] of Object.entries(this.city.custom)) if (n !== 'vessel') c.mrr.forEach((a, q) => push(...a, ...c.mrr[(q + 1) % 4])); for (const r of this.city.coast) for (let q = 0; q < r.length; q += 2) { const u = (q + 2) % r.length; push(r[q] / 10, r[q + 1] / 10, r[u] / 10, r[u + 1] / 10); } return this.wl = o;
+    for (const [n, c] of Object.entries(this.city.custom)) if (n !== 'vessel') c.mrr.forEach((a, q) => push(...a, ...c.mrr[(q + 1) % 4])); for (const r of this.city.heroes || []) for (let q = 0; q < r.length; q += 2) { const u = (q + 2) % r.length; push(r[q] / 10, r[q + 1] / 10, r[u] / 10, r[u + 1] / 10); } for (const r of this.city.coast) for (let q = 0; q < r.length; q += 2) { const u = (q + 2) % r.length; push(r[q] / 10, r[q + 1] / 10, r[u] / 10, r[u + 1] / 10); } return this.wl = o;
   }
 }
 /** Sun, sky, fog and reflections for an hour of the day. */

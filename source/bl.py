@@ -48,6 +48,11 @@ class M:
         F=[(j*u+i,(j+1)*u+i,(j+1)*u+(i+1)%u,j*u+(i+1)%u) for j in range(v) for i in range(u)]
         vs,_=s._add(V,F,m,True); bmesh.ops.remove_doubles(s.bm,verts=vs,dist=1e-5)
     def lathe(s,prof,c,m,n=16,axis='Z',smooth=True):
+        if m.name[:3]=='FAC' and axis=='Z':
+            for (r,z),(q,y) in zip(prof,prof[1:]):
+                for i in range(n):
+                    a,b=2*math.pi*i/n,2*math.pi*(i+1)/n; w=2*math.pi*max(r,q)/n; s.quad([(c[0]+R_*math.cos(t),c[1]+R_*math.sin(t),c[2]+h) for R_,t,h in((r,a,z),(r,b,z),(q,b,y),(q,a,y))],m,[(i*w,z),(i*w+w,z),(i*w+w,y),(i*w,y)])
+            return
         V=[];R={'Z':Matrix.Identity(3),'X':Matrix.Rotation(math.pi/2,3,'Y'),'Y':Matrix.Rotation(-math.pi/2,3,'X')}[axis]
         for r,z in prof: V+=[R@Vector((r*math.cos(2*math.pi*i/n),r*math.sin(2*math.pi*i/n),z))+Vector(c) for i in range(n)]
         F=[(j*n+i,j*n+(i+1)%n,(j+1)*n+(i+1)%n,(j+1)*n+i) for j in range(len(prof)-1) for i in range(n)]
@@ -72,6 +77,8 @@ class M:
         if cap:
             a=tuple(range(n)); s._add(V[:n],[a[::-1] if up else a],m,smooth); s._add(V[-n:],[a if up else a[::-1]],m,smooth)
     def quad(s,P,m,uv=None):
+        if uv is None and m.name[:3]=='FAC' and len(P)>2:
+            a=Vector(P[0]); n=(Vector(P[1])-a).cross(Vector(P[2])-a); t=Vector((-n.y,n.x)) if n.x*n.x+n.y*n.y>1e-9 else Vector((1,0)); t.normalize(); flat=n.x*n.x+n.y*n.y<1e-6*n.length_squared; uv=[(p[0]*t.x+p[1]*t.y,p[1] if flat else p[2]) for p in P]
         _,f=s._add(P,[tuple(range(len(P)))],m)
         if uv and f:
             for l,u in zip(f[0].loops,uv): l[s.uv].uv=u

@@ -127,16 +127,20 @@ ng=bpy.data.node_groups.new('Scatter trees','GeometryNodeTree'); ng.interface.ne
 lk=ng.links.new; lk(gi.outputs[0],ip.inputs['Points']); lk(oi.outputs['Geometry'],ip.inputs['Instance']); lk([s for s in rs_.outputs if s.enabled][0],ip.inputs['Scale']); lk(ip.outputs[0],go.inputs[0]); po.modifiers.new('Scatter','NODES').node_group=ng; log('trees',len(P))
 # ---- landmarks
 LC=col('Landmarks')
-with bpy.data.libraries.load(os.path.abspath('out/landmarks.blend')) as (s,t): t.objects=[o for o in s.objects if o.startswith('LM_')]
-for o in t.objects:
-    if o: LC.objects.link(o)
+for f in ('landmarks','heroes'):
+    with bpy.data.libraries.load(os.path.abspath(f'out/{f}.blend')) as (s,t): t.objects=[o for o in s.objects if o.startswith('LM_')]
+    for o in t.objects:
+        if o: LC.objects.link(o)
 for m in bpy.data.materials:
     f=re.match(r'FAC(\d+)',m.name)
     if f:
         i=int(f[1]); p=f'out/island/f{i}.jpg'
         if not os.path.exists(p): A.crop((0,512*i,512,512*i+512)).save(p,quality=88)
         nt=m.node_tree; t=nt.nodes.new('ShaderNodeTexImage'); t.image=bpy.data.images.load(os.path.abspath(p)); t.image.pack(); TL=[[5.6,6],[6.4,6.4],[7.2,6],[6.4,7.2],[6,8],[6.4,7.2],[6,8],[6,7.6],[6,8.4],[6,7.2],[5.8,6.8],[6.4,5.6],[4,4],[6,6],[7,5],[7,5],[7,5],[7,5],[7,5],[7,5],[6.4,5]][i]
-        u=nt.nodes.new('ShaderNodeUVMap'); mp=nt.nodes.new('ShaderNodeMapping'); mp.inputs['Scale'].default_value=(1/TL[0],1/TL[1],1); nt.links.new(u.outputs[0],mp.inputs[0]); nt.links.new(mp.outputs[0],t.inputs[0]); nt.links.new(t.outputs[0],nt.nodes['Principled BSDF'].inputs['Base Color'])
+        u=nt.nodes.new('ShaderNodeUVMap'); mp=nt.nodes.new('ShaderNodeMapping'); mp.inputs['Scale'].default_value=(1/TL[0],1/TL[1],1); nt.links.new(u.outputs[0],mp.inputs[0]); nt.links.new(mp.outputs[0],t.inputs[0]); out=t.outputs[0]; q=re.match(r'FAC\d+_(..)(..)(..)',m.name)
+        if q: # wall tint, 7f = unchanged
+            x=nt.nodes.new('ShaderNodeVectorMath'); x.operation='MULTIPLY'; x.inputs[1].default_value=[int(v,16)/127 for v in q.groups()]; nt.links.new(out,x.inputs[0]); out=x.outputs[0]
+        nt.links.new(out,nt.nodes['Principled BSDF'].inputs['Base Color'])
 # ---- light, sky, camera
 w=bpy.data.worlds.new('sky'); S.world=w; w.use_nodes=True; nt=w.node_tree; sk=nt.nodes.new('ShaderNodeTexSky'); bg=nt.nodes['Background']
 sk.sun_elevation=math.radians(33); sk.sun_rotation=math.radians(232); sk.sun_disc=False; bg.inputs[1].default_value=.09; nt.links.new(sk.outputs[0],bg.inputs[0])
