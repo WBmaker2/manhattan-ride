@@ -6,7 +6,9 @@ export class Sound {
     const loop = (type, f, q, g) => { const s = c.createBufferSource(); s.buffer = nb; s.loop = true; const b = c.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; const G = c.createGain(); G.gain.value = g; s.connect(b); b.connect(G); G.connect(m); s.start(0, Math.random() * 3); return { b, G }; };
     this.city = loop('lowpass', 210, .4, .16); this.hiss = loop('bandpass', 900, .5, .012); this.wind = loop('bandpass', 500, .6, 0); this.tyre = loop('bandpass', 160, 1.1, 0); this.rain = loop('highpass', 1400, .3, 0); this.nb = nb; this.tk = 0;
   }
-  setOn(v) { this.on = v; if (this.m) this.m.gain.value = v ? .8 : 0; }
+  setOn(v) { this.on = v; if (this.m) { this.m.gain.cancelScheduledValues(0); this.m.gain.value = v ? .8 : 0; } }
+  /** Turned down while a story is being read. */
+  duck(v) { if (this.m && this.on) this.m.gain.setTargetAtTime(v ? .28 : .8, this.c.currentTime, .25); }
   tone(f, t0, dur, g, type = 'sine') { const c = this.c, o = c.createOscillator(), G = c.createGain(); o.type = type; o.frequency.value = f; G.gain.setValueAtTime(0, t0); G.gain.linearRampToValueAtTime(g, t0 + .004); G.gain.exponentialRampToValueAtTime(.0005, t0 + dur); o.connect(G); G.connect(this.m); o.start(t0); o.stop(t0 + dur); }
   tick() { if (this.c) this.tone(880, this.c.currentTime, .16, .07, 'triangle'); }
   horn(car) { if (!this.c) return; const t = this.c.currentTime; for (const f of car ? [349, 440] : [415, 523]) this.tone(f, t, .34, .075, 'sawtooth'); }

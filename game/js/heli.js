@@ -43,15 +43,15 @@ export function viewpoint(A, place, x, z) {
 }
 /** Flies the tour by itself: looks at the roofs ahead, climbs in good time, and circles slowly at each landmark. */
 export class AirPilot {
-  constructor(world) { this.w = world; this.out = { pedal: 0, brake: 0, steer: 0, sprint: false, lift: 0 }; this.clear(); }
+  constructor(world) { this.w = world; this.pace = 1; this.out = { pedal: 0, brake: 0, steer: 0, sprint: false, lift: 0 }; this.clear(); }
   clear() { this.look = 0; this.need = 0; this.side = 0; this.still = 0; }
   /** Height that clears everything within the next stretch, and the speed that leaves time to climb to it. */
-  scan(p, x, z, D, n = 460) { const A = this.w.air, dx = (x - p.x) / (D || 1), dz = (z - p.z) / (D || 1); let need = 0, v = 99; for (let s = 0; s < Math.min(D, n); s += 8) { const t = Math.max(A.top(p.x + dx * s, p.z + dz * s), A.top(p.x + dx * s - dz * 7, p.z + dz * s + dx * 7), A.top(p.x + dx * s + dz * 7, p.z + dz * s - dx * 7)) + 16; if (t > need) need = t; const q = t - 9 - p.y; if (q > 0) v = Math.min(v, Math.max(0, s - 22) * 8 / q); } this.need = need; this.vmax = v; }
+  scan(p, x, z, D, n = 460) { const A = this.w.air, dx = (x - p.x) / (D || 1), dz = (z - p.z) / (D || 1); let need = 0, v = 99; for (let s = 0; s < Math.min(D, n); s += 3) { let t = 0; for (let l = -8; l <= 8; l += 2) t = Math.max(t, A.top(p.x + dx * s - dz * l, p.z + dz * s + dx * l)); t += 16; /* close enough together not to miss a spire */ if (t > need) need = t; const q = t - 9 - p.y; if (q > 0) v = Math.min(v, Math.max(0, s - 22) * 8 / q); } this.need = need; this.vmax = v; }
   hold(p, y) { return clamp((y - p.y) * .16 - p.vy * .05, -1, 1); }
   step(dt, p, nav) {
     const o = this.out, dx = nav.x - p.x, dz = nav.z - p.z, D = Math.hypot(dx, dz); o.help = false; if ((this.look -= dt) <= 0) { this.look = .2; this.scan(p, nav.x, nav.z, D); }
     const e = wrap(Math.atan2(-dx, -dz) - p.h), y = D < 260 ? Math.max(nav.alt, this.need) : Math.max(this.need, nav.alt * .6, 60); o.steer = D < 8 ? 0 : clamp(e * 1.6 - (p.yaw || 0) * .25, -1, 1); o.lift = p.landed ? 1 : this.hold(p, y); o.sprint = false;
-    const off = Math.abs(e), v = Math.min(this.vmax, off > .9 ? 0 : off > .35 ? 4 : p.ride.top, Math.sqrt(2 * 5 * Math.max(0, D - 10)) + 2), fx = -Math.sin(p.h), fz = -Math.cos(p.h), u = p.vx * fx + p.vz * fz; o.pedal = clamp(v / p.ride.top, 0, 1); o.brake = u > v + 3 ? .02 : 0; if (u > v + 1.5) o.pedal = 0; this.wary(p); return o;
+    const top = Math.min(p.ride.max, p.ride.top * this.pace), full = top > p.ride.top ? p.ride.max : p.ride.top, off = Math.abs(e), v = Math.min(this.vmax, off > .9 ? 0 : off > .35 ? 4 : top, Math.sqrt(2 * 5 * Math.max(0, D - 10)) + 2), fx = -Math.sin(p.h), fz = -Math.cos(p.h), u = p.vx * fx + p.vz * fz; o.sprint = full > p.ride.top; o.pedal = clamp(v / full, 0, 1); o.brake = u > v + 3 ? .02 : 0; if (u > v + 1.5) o.pedal = 0; this.wary(p); return o;
   }
   /** Round and round the landmark, slowly, nose along the circle. */
   circle(dt, p, at, calm) {
