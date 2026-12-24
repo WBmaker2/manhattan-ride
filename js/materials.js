@@ -68,13 +68,16 @@ export function facadeMaterial(tFac, tNor) {
     }
   });
 }
+/** Real openings in the ground (x, z, half width, half depth, cos, sin of the street grid): Rockefeller Center's sunken plaza and the two memorial pools. */
+const HOLES = [[599.36, -70.86, 18.6, 11], [-2336.4, 5092.9, 27.3, 27.3], [-2328.3, 5216.2, 27.3, 27.3]];
+const HOLE = HOLES.map(([x, z, a, b]) => `{ vec2 q=vW.xz-vec2(${x.toFixed(2)},${z.toFixed(2)}); if(abs(q.x*.87546-q.y*-.48328)<${a.toFixed(2)}&&abs(q.x*-.48328+q.y*.87546)<${b.toFixed(2)}) discard; }`).join('');
 export function groundMaterial(map, detail) {
   const m = new THREE.MeshStandardMaterial({ map, roughness: .95, metalness: 0, alphaTest: .5 });
   if (detail) { m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -4; }
   return patch(m, {
     key: 'ground' + (detail ? 1 : 0), vpars: 'varying vec3 vW;', vmain: 'vW=(modelMatrix*vec4(position,1.)).xyz;', fpars: WEATHER + SSR + 'varying vec3 vW;float gW,gA,gP,gS;float bn(vec2 p,float q){float w=max(length(dFdx(p)),length(dFdy(p)))*q;return w>.75?0.:(vn(mat2(.829,.559,-.559,.829)*p*q)-.5)*(1.-smoothstep(.2,.7,w));}',
     f: {
-      map_fragment: `{ vec3 c=diffuseColor.rgb; gW=smoothstep(.05,.09,c.b-c.r)*step(c.r,.06); float l=dot(c,vec3(.33)); gA=1.-smoothstep(.07,.13,l); float gr=smoothstep(.02,.06,c.g-max(c.r,c.b)); float d=length(vViewPosition); float k=1.-smoothstep(12.,60.,d);
+      map_fragment: HOLE + `{ vec3 c=diffuseColor.rgb; gW=smoothstep(.05,.09,c.b-c.r)*step(c.r,.06); float l=dot(c,vec3(.33)); gA=1.-smoothstep(.07,.13,l); float gr=smoothstep(.02,.06,c.g-max(c.r,c.b)); float d=length(vViewPosition); float k=1.-smoothstep(12.,60.,d);
  float n=fbm(vW.xz*.09),f=.5+bn(vW.xz,38.)*.6+bn(vW.xz,90.)*.4; c*=.84+.36*n; c*=1.+k*(f-.5)*(gA>.5?.3:.22); 
  if(gr>.01){ float b=bn(vW.xz,48.)*.5+bn(vW.zx,17.)*.45+bn(vW.xz,6.)*.3; c*=1.+gr*b*.9; c=mix(c,c*vec3(1.18,1.05,.7),gr*smoothstep(.45,.75,fbm(vW.xz*.03+9.))*.6); }
  if(gr>.01){ vec3 t=uSeason<.5?vec3(.95,1.12,.8):uSeason<1.5?vec3(1.):uSeason<2.5?vec3(1.35,1.02,.66):vec3(1.25,1.0,.78); c*=mix(vec3(1.),t,gr); if(uSeason>1.5&&uSeason<2.5){ vec2 q=vW.xz*7.; float lf=step(.80,h21(floor(q)+floor(vW.zx*.7)))*smoothstep(.42,.6,fbm(vW.xz*.06+3.)); c=mix(c,mix(vec3(.42,.16,.03),vec3(.55,.36,.05),h21(floor(q)+2.)),lf*gr*smoothstep(.45,.2,length(fract(q)-.5))*(1.-smoothstep(15.,60.,d))); } }
@@ -91,7 +94,7 @@ export function groundMaterial(map, detail) {
 }
 export const waterMaterial = () => patch(new THREE.MeshStandardMaterial({ color: 0x0f2a33, roughness: .16, metalness: .1 }), {
   key: 'water', vpars: 'varying vec3 vW;', vmain: 'vW=(modelMatrix*vec4(position,1.)).xyz;', fpars: 'varying vec3 vW;float wv(vec2 q){return vn(q*.05+uTime*.12)*2.2+vn(q*.21-uTime*.3)*.9+vn(q*.7+uTime*.6)*.35+vn(q*2.1-uTime)*.12;}',
-  f: { normal_fragment_begin: '{ float d=length(vViewPosition),e=.25+d*.002; vec2 q=vW.xz; float k=.42/(1.+d*.0016); vec2 g=vec2(wv(q+vec2(e,0))-wv(q-vec2(e,0)),wv(q+vec2(0,e))-wv(q-vec2(0,e)))/(2.*e)*k; normal=normalize((viewMatrix*vec4(-g.x,1.,-g.y,0.)).xyz); }' }
+  f: { map_fragment: HOLE, normal_fragment_begin: '{ float d=length(vViewPosition),e=.25+d*.002; vec2 q=vW.xz; float k=.42/(1.+d*.0016); vec2 g=vec2(wv(q+vec2(e,0))-wv(q-vec2(e,0)),wv(q+vec2(0,e))-wv(q-vec2(0,e)))/(2.*e)*k; normal=normalize((viewMatrix*vec4(-g.x,1.,-g.y,0.)).xyz); }' }
 });
 /** Road paint and covers from marks.js. */
 export const markMaterial = () => { const m = new THREE.MeshStandardMaterial({ roughness: .8, metalness: 0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -12, side: THREE.DoubleSide }); return patch(m, {
