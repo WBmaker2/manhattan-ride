@@ -290,6 +290,7 @@ function ride(dt) {
 }
 function tick(dt) {
   let fx, fz; const live = mode === 'ride' && !paused && $('map').hidden; if (!photo.on) U.uTime.value += dt; if (!live || photo.on) snd.engine(null);
+  { const n = mode === 'menu' ? 6 : .15; if (cam.near !== n) { cam.near = n; cam.updateProjectionMatrix(); } } // from high up, a farther near plane keeps distant surfaces apart
   if (mode === 'menu') [fx, fz] = menuCam(dt); else { if (live) ride(dt); else if (mode === 'ride') input.poll(); if (mode === 'shop') { shopCam(dt); traffic.draw(player, U.uNight.value, cam.position); } fx = player.x; fz = player.z; }
   if (weather.step(photo.on ? 0 : dt, cam.position, scene.fog.color)) time(set.hour, true); if (mode !== 'load') world.stream(fx, fz, mode === 'menu' ? 5 : 2); world.heroLod(cam.position.x, cam.position.z, Math.round(set.season)); sky.follow({ x: fx, y: player?.way ? player.y : world.gh(fx, fz), z: fz }, cam.position);
 }
