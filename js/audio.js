@@ -7,6 +7,13 @@ export class Sound {
     this.city = loop('lowpass', 210, .4, .16); this.hiss = loop('bandpass', 900, .5, .012); this.wind = loop('bandpass', 500, .6, 0); this.tyre = loop('bandpass', 160, 1.1, 0); this.rain = loop('highpass', 1400, .3, 0); this.nb = nb; this.tk = 0;
   }
   setOn(v) { this.on = v; if (this.m) { this.m.gain.cancelScheduledValues(0); this.m.gain.value = v ? .8 : 0; } }
+  /** The recorded story of a landmark, by its number. */
+  story(id) { if (!this.c) return Promise.reject(); const m = this.st ||= new Map(); if (!m.has(id)) { if (m.size > 5) m.delete(m.keys().next().value); const p = fetch(`assets/voice/${id}.mp3`).then(r => { if (!r.ok) throw r.status; return r.arrayBuffer(); }).then(b => this.c.decodeAudioData(b)); p.catch(() => m.delete(id)); m.set(id, p); } return m.get(id); }
+  /** Plays a story over everything else. It can be paused and taken up again. */
+  tell(buf, end) {
+    const c = this.c; let s = null, t0 = 0, off = 0; const G = c.createGain(); G.gain.value = 1; G.connect(c.destination);
+    const o = { play() { if (s || off >= buf.duration) return; s = c.createBufferSource(); s.buffer = buf; s.connect(G); s.onended = () => { s = null; off = buf.duration; end(); }; t0 = c.currentTime - off; s.start(0, off); }, pause() { if (!s) return; off = c.currentTime - t0; s.onended = null; s.stop(); s = null; }, stop() { o.pause(); off = buf.duration; } }; o.play(); return o;
+  }
   /** Turned down while a story is being read. */
   duck(v) { if (this.m && this.on) this.m.gain.setTargetAtTime(v ? .28 : .8, this.c.currentTime, .25); }
   tone(f, t0, dur, g, type = 'sine') { const c = this.c, o = c.createOscillator(), G = c.createGain(); o.type = type; o.frequency.value = f; G.gain.setValueAtTime(0, t0); G.gain.linearRampToValueAtTime(g, t0 + .004); G.gain.exponentialRampToValueAtTime(.0005, t0 + dur); o.connect(G); G.connect(this.m); o.start(t0); o.stop(t0 + dur); }
