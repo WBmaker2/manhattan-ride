@@ -1,7 +1,7 @@
 // Keyboard, gamepad and on-screen joystick behind one set of actions. Every key can be changed in the settings.
 export const ACTIONS = [
-  ['f', '페달', ['KeyW', 'ArrowUp']], ['b', '브레이크', ['KeyS', 'ArrowDown', 'Space']], ['l', '왼쪽', ['KeyA', 'ArrowLeft']], ['r', '오른쪽', ['KeyD', 'ArrowRight']], ['s', '전력 질주', ['ShiftLeft', 'ShiftRight']],
-  ['bell', '벨', ['KeyB', 'KeyH']], ['view', '시점 바꾸기', ['KeyC']], ['map', '지도', ['KeyM']], ['photo', '사진 모드', ['KeyO']], ['info', '주행 정보 펼치기', ['KeyI']], ['ebike', '전기 자전거', ['KeyE']], ['reset', '도로로 복귀', ['KeyR']], ['pause', '일시 정지', ['KeyP']]];
+  ['f', '페달, 가속', ['KeyW', 'ArrowUp']], ['b', '브레이크', ['KeyS', 'ArrowDown', 'Space']], ['l', '왼쪽', ['KeyA', 'ArrowLeft']], ['r', '오른쪽', ['KeyD', 'ArrowRight']], ['s', '전력 질주', ['ShiftLeft', 'ShiftRight']],
+  ['bell', '벨, 경적', ['KeyB', 'KeyH']], ['view', '시점 바꾸기', ['KeyC']], ['map', '지도', ['KeyM']], ['photo', '사진 모드', ['KeyO']], ['info', '주행 정보 펼치기', ['KeyI']], ['ebike', '전기 자전거', ['KeyE']], ['ride', '탈것 바꾸기', ['KeyV']], ['reset', '도로로 복귀', ['KeyR']], ['pause', '일시 정지', ['KeyP']]];
 const HOLD = new Set(['f', 'b', 'l', 'r', 's']);
 const NAMES = { Space: '스페이스', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', ShiftLeft: 'Shift', ShiftRight: '오른쪽 Shift', ControlLeft: 'Ctrl', AltLeft: 'Alt', Enter: 'Enter', Tab: 'Tab' };
 export const keyName = c => NAMES[c] || c.replace(/^Key|^Digit/, '').replace(/^Numpad/, '키패드 ');

@@ -5,7 +5,7 @@ const DT = .25;
 export class Ghost {
   constructor(world, scene, store) { this.w = world; this.scene = scene; this.store = store; this.rec = null; this.run = null; this.mat = new THREE.MeshBasicMaterial({ color: 0x7fe9ff, transparent: true, opacity: .34, depthWrite: false }); }
   /** Begin recording a course and, if there is a best ride for it, load that ride. */
-  begin(course) { this.course = course; this.rec = { t: 0, a: [] }; const g = this.store.get('ghost.' + course, null); this.run = g && Array.isArray(g.d) ? this.unpack(g) : null; if (this.run && !this.p) { this.p = new Player(this.w, this.scene, this.mat); } if (this.p) this.p.g.visible = !!this.run; this.k = 0; }
+  begin(course, ride = 'bike') { this.course = course; this.rec = { t: 0, a: [] }; const g = this.store.get('ghost.' + course, null); this.run = g && Array.isArray(g.d) ? this.unpack(g) : null; if (this.run && !this.p) { this.p = new Player(this.w, this.scene, this.mat); } if (this.p) { this.p.setRide(ride); this.p.g.visible = !!this.run; } this.k = 0; }
   unpack(g) { const n = g.d.length / 5, o = []; let v = [0, 0, 0, 0, 0]; for (let i = 0; i < n; i++) { v = v.map((q, j) => q + g.d[i * 5 + j]); o.push([v[0] / 20, v[1] / 20, v[2] / 20, v[3] / 100, v[4] / 5]); } return { time: g.t, pts: o }; }
   step(t, dt, p, left) {
     if (!this.rec) return; const r = this.rec; while (r.t <= t) { r.a.push([Math.round(p.x * 20), Math.round(p.z * 20), Math.round(p.y * 20), Math.round(p.h * 100), Math.round(left * 5)]); r.t += DT; }
