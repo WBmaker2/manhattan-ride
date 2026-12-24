@@ -1,0 +1,18 @@
+// A short hands-on lesson. Each step ends when the rider has really done it.
+const HOW = {
+  key: { go: i => `<kbd>${i.label('f')}</kbd> 를 눌러 페달을 밟아 보세요`, turn: i => `<kbd>${i.label('l')}</kbd> 와 <kbd>${i.label('r')}</kbd> 로 양쪽으로 꺾어 보세요`, stop: i => `<kbd>${i.label('b')}</kbd> 를 눌러 멈춰 보세요`, bell: i => `<kbd>${i.label('bell')}</kbd> 로 벨을 울려 보세요` },
+  touch: { go: () => '오른쪽의 페달 버튼을 길게 눌러 보세요', turn: () => '왼쪽 조이스틱을 양옆으로 기울여 보세요', stop: () => '브레이크 버튼을 눌러 멈춰 보세요', bell: () => '벨 버튼을 눌러 보세요' },
+  pad: { go: () => '오른쪽 트리거를 당겨 페달을 밟아 보세요', turn: () => '왼쪽 스틱을 양옆으로 기울여 보세요', stop: () => '왼쪽 트리거를 당겨 멈춰 보세요', bell: () => 'X 버튼으로 벨을 울려 보세요' } };
+const STEPS = [['go', '출발'], ['turn', '핸들'], ['stop', '브레이크'], ['bell', '벨']];
+export class Tutorial {
+  constructor({ el, title, text, bar, skip, input, done }) { Object.assign(this, { el, title, text, bar, input, done, on: false }); skip.onclick = () => this.end(false); }
+  start(touch) { this.on = true; this.i = 0; this.p = 0; this.lr = [0, 0]; this.pause = 0; this.rang = false; if (touch) this.input.last = 'touch'; this.el.hidden = false; this.paint(); }
+  paint() { const [k, n] = STEPS[this.i], h = HOW[this.input.last] || HOW.key; this.title.textContent = `${this.i + 1}/${STEPS.length} ${n}`; this.text.innerHTML = h[k](this.input); this.dev = this.input.last; }
+  bell() { this.rang = true; }
+  step(dt, player, out) {
+    if (!this.on) return; if (this.dev !== this.input.last) this.paint(); if (this.pause > 0) { if ((this.pause -= dt) <= 0) { if (++this.i >= STEPS.length) return this.end(true); this.p = 0; this.rang = false; this.paint(); } this.bar.style.width = (this.pause > 0 ? 100 : 0) + '%'; return; }
+    const k = STEPS[this.i][0]; if (k === 'go') this.p = Math.max(this.p, player.v / 3.6); if (k === 'turn') { if (out.steer > .5) this.lr[0] += dt; if (out.steer < -.5) this.lr[1] += dt; this.p = Math.min(1, this.lr[0] / .45) / 2 + Math.min(1, this.lr[1] / .45) / 2; } if (k === 'stop') { this.top = Math.max(this.top || 0, player.v); this.p = out.brake ? 1 - Math.min(1, player.v / Math.max(2, this.top)) : 0; if (player.v < .4 && (out.brake || this.top > 1)) this.p = 1; } if (k === 'bell') this.p = this.rang ? 1 : 0;
+    this.bar.style.width = Math.min(1, this.p) * 100 + '%'; if (this.p >= .97) { this.pause = .7; this.title.textContent = '좋습니다'; this.done('step'); }
+  }
+  end(ok) { if (!this.on) return; this.on = false; this.el.hidden = true; this.done(ok ? 'all' : 'skip'); }
+}

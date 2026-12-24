@@ -112,12 +112,12 @@ m.obj('LM_bethesda',(*c,gz(*c)))
 # ---------- bridges
 def place(n): 
     b=br[n]; d=V((b['d'][0],-b['d'][1])); return V((b['m'][0],-b['m'][1])),d
-def suspension(name,mid,d,span,side,tow,deck,wid,towerfn,cable,land,sm=False,truss=6,stays=False):
+def suspension(name,mid,d,span,side,tow,deck,wid,towerfn,cable,land,sm=False,truss=6,stays=False,ends=(6,6)):
     m=M(); half=span/2; sag=deck+6
     def dz(y): 
         e=half+side; ay=abs(y)
         if ay<=half: return deck+3*(1-(ay/half)**2)
-        return deck-(deck-6)*min(1,max(0,(ay-half))/(land-half))
+        return deck-(deck-ends[int(y>0)])*min(1,max(0,(ay-half))/(land-half))
     Y=np.linspace(-land,land,int(land*2/16)+1); tr=mat('truss_'+name,cable,.6,.3); rd=mat('asph','#4a4a4c',.9)
     for y0,y1 in zip(Y,Y[1:]):
         a,b=dz(y0),dz(y1); w=wid/2
@@ -162,8 +162,8 @@ def steel(col,arch=False):
         for z0,z1 in((dk_+10,(H+dk_)/2+4),((H+dk_)/2+4,H-3)):
             for y in(-2.6,2.6): m.tube((-w/2,t+y,z0),(w/2,t+y,z1),.8,q,6); m.tube((w/2,t+y,z0),(-w/2,t+y,z1),.8,q,6); m.box((0,t+y,z1),(w,1.2,2.6),q)
     return fn
-for n,key,span,side,tow,deck,wid,fn,col,land,mw,tr,st in(('LM_brooklyn','Brooklyn Bridge',486,284,84,40,26,gothic,'#8d8371',850,0,3,True),('LM_manhattan','Manhattan Bridge',448,221,102,41,36,steel('#4c6f93'),'#4c6f93',880,0,8,False),('LM_williamsburg','Williamsburg Bridge',488,180,94,41,36,steel('#8b8f91'),'#8b8f91',900,0,12,False),('LM_gwb','George Washington Bridge Upper Level',1067,190,184,65,36,steel('#9aa2a6'),'#9aa2a6',760,0,9,False)):
-    c,d=place(key); w=max(br[key]['water'][:1] if n!='LM_gwb' else br[key]['water'],key=lambda t:t[1]-t[0]); suspension(n,c+d*((w[0]+w[1])/2),d,span,side,tow,deck,wid,fn,col,land,truss=tr,stays=st)
+for n,key,span,side,tow,deck,wid,fn,col,land,mw,tr,st in(('LM_brooklyn','Brooklyn Bridge',486,284,84,40,26,gothic,'#8d8371',850,0,3,True),('LM_manhattan','Manhattan Bridge',448,221,102,41,36,steel('#4c6f93'),'#4c6f93',880,0,8,False),('LM_williamsburg','Williamsburg Bridge',488,180,94,41,36,steel('#8b8f91'),'#8b8f91',900,0,12,False),('LM_gwb','George Washington Bridge Upper Level',1067,190,184,65,36,steel('#9aa2a6'),'#9aa2a6',880,0,9,False)):
+    c,d=place(key); w=max(br[key]['water'][:1] if n!='LM_gwb' else br[key]['water'],key=lambda t:t[1]-t[0]); suspension(n,c+d*((w[0]+w[1])/2),d,span,side,tow,deck,wid,fn,col,land,truss=tr,stays=st,ends=(44,50) if n=='LM_gwb' else (6,6))
 # Queensboro cantilever
 c,d=place('Queensboro Bridge'); m=M(); q=mat('qb','#a39a88',.55,.3); P=[-383,-23,169,469]; w=15; dk_=40
 def top(y):

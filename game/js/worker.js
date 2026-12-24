@@ -1,6 +1,8 @@
 // Builds building geometry and paints ground textures off the main thread.
 import earcut from '../lib/earcut.js';
 import { C, makeTerrain, hash, dec, makeEdge, layout } from './data.js';
+import { tileMarks } from './marks.js';
+import { blocked, clearBridges } from './bridges.js';
 let city, gh, E, byChunk, coast;
 const BAY = [2.8, 3.2, 3.6, 3.2, 3, 3.2, 3, 3, 3, 3, 2.9, 3.2, 2, 3], FLR = [3, 3.2, 3, 3.6, 4, 3.6, 4, 3.8, 4.2, 3.6, 3.4, 2.8, 2, 3];
 const BRICK = new Set([0, 1, 10, 11]), OLD = new Set([0, 1, 3, 4, 10]);
@@ -75,8 +77,8 @@ function building(b, B, lod, ex, ox, oz) {
           const mid = [(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2], sc = (gf - zb) / 5;
           if (shop && ul > 2.6) {
             if (hash(sd + q * 91 + i) < .34) awning(ex.awn, p0, p1, nn, zb + 3.45 * sc, ul, hs);
-            else sign(ex.sg, mid, nn, zb + 3.95 * sc, Math.min(ul * .86, 5.6), .8, (hs * 7919 | 0) % 64);
-            if (hash(sd * 3 + q) < .3) blade(ex.sg, p0, nn, zb + 5.2, (hs * 3571 | 0) % 64);
+            else sign(ex.sg, mid, nn, zb + 3.95 * sc, Math.min(ul * .86, 5.6), .8, (hs * 7919 | 0) % 128);
+            if (hash(sd * 3 + q) < .3) blade(ex.sg, p0, nn, zb + 5.2, (hs * 3571 | 0) % 128);
           } else if (ly === 18 && zb && hs > .35 && ul > 4 && st === 10) ex.stoop.push(mid[0] + ox, gh(mid[0] + ox + nn[0], mid[1] + oz + nn[1]), mid[1] + oz, Math.atan2(nn[0], nn[1]));
         }
         y0 = g = gf;
@@ -130,8 +132,8 @@ function ledge(B, a, c, n, y, h, d, g, t, seed) {
 }
 class QBuf { constructor() { this.p = []; this.u = []; this.c = []; this.x = []; } quad(P, U, c) { const k = this.p.length / 3; for (let i = 0; i < 4; i++) { this.p.push(...P[i]); this.u.push(...U[i]); this.c.push(...c); } this.x.push(k, k + 1, k + 2, k, k + 2, k + 3); } out() { return { p: new Float32Array(this.p), u: new Float32Array(this.u), c: new Float32Array(this.c), x: new Uint32Array(this.x) }; } }
 const cellUV = (i, nx, ny) => { const x = i % nx, y = i / nx | 0, e = .004; return [[x / nx + e, 1 - (y + 1) / ny + e], [(x + 1) / nx - e, 1 - (y + 1) / ny + e], [(x + 1) / nx - e, 1 - y / ny - e], [x / nx + e, 1 - y / ny - e]]; };
-function sign(S, m, n, y, w, h, i) { const r = [n[1], -n[0]], q = (s, yy) => [m[0] + n[0] * .22 + r[0] * s * w / 2, yy, m[1] + n[1] * .22 + r[1] * s * w / 2]; S.quad([q(-1, y - h / 2), q(1, y - h / 2), q(1, y + h / 2), q(-1, y + h / 2)], cellUV(i, 8, 8), [1, 1, 1]); }
-function blade(S, p, n, y, i) { for (const s of [1, -1]) { const a = [p[0] + n[0] * .25, p[1] + n[1] * .25], b = [p[0] + n[0] * 2.05, p[1] + n[1] * 2.05], [l, r] = s > 0 ? [a, b] : [b, a]; S.quad([[l[0], y, l[1]], [r[0], y, r[1]], [r[0], y + .55, r[1]], [l[0], y + .55, l[1]]], cellUV(i, 8, 8), [1, 1, 1]); } }
+function sign(S, m, n, y, w, h, i) { const r = [n[1], -n[0]], q = (s, yy) => [m[0] + n[0] * .22 + r[0] * s * w / 2, yy, m[1] + n[1] * .22 + r[1] * s * w / 2]; S.quad([q(-1, y - h / 2), q(1, y - h / 2), q(1, y + h / 2), q(-1, y + h / 2)], cellUV(i, 8, 16), [1, 1, 1]); }
+function blade(S, p, n, y, i) { for (const s of [1, -1]) { const a = [p[0] + n[0] * .25, p[1] + n[1] * .25], b = [p[0] + n[0] * 2.05, p[1] + n[1] * 2.05], [l, r] = s > 0 ? [a, b] : [b, a]; S.quad([[l[0], y, l[1]], [r[0], y, r[1]], [r[0], y + .55, r[1]], [l[0], y + .55, l[1]]], cellUV(i, 8, 16), [1, 1, 1]); } }
 const AW = [[.42, .05, .05], [.04, .2, .11], [.05, .09, .24], [.03, .03, .035], [.45, .26, .05], [.3, .05, .1], [.5, .47, .4]];
 function awning(S, a, c, n, y, L, h) {
   const k = .06, A = [a[0] + (c[0] - a[0]) * k, a[1] + (c[1] - a[1]) * k], D = [a[0] + (c[0] - a[0]) * (1 - k), a[1] + (c[1] - a[1]) * (1 - k)], d = 1.35, o = p => [p[0] + n[0] * d, p[1] + n[1] * d], col = AW[(h * 777 | 0) % AW.length], u = [[0, 0], [1, 0], [1, 1], [0, 1]], Ao = o(A), Do = o(D), t = y + 1.05, b = y - .1;
@@ -151,7 +153,7 @@ function chunkGeo(k, lod) {
 function outerGeo() { // skyline across the rivers
   const B = new Buf(65536);
   city.obox.forEach(([x, z, w, d, a, h], i) => {
-    a /= 100; const c = Math.cos(a), s = Math.sin(a), P = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => [x + (u * w * c - v * d * s) / 2, z + (u * w * s + v * d * c) / 2]), sd = i * 37 + 5, st = h > 70 ? [6, 5, 8, 2][i % 4] : h > 35 ? [2, 1, 11, 5][i % 4] : [0, 1, 11, 5][i % 4], tl = TINTS[st], t = tl[i % tl.length];
+    if (blocked(x, z, Math.max(w, d) / 2)) return; a /= 100; const c = Math.cos(a), s = Math.sin(a), P = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => [x + (u * w * c - v * d * s) / 2, z + (u * w * s + v * d * c) / 2]), sd = i * 37 + 5, st = h > 70 ? [6, 5, 8, 2][i % 4] : h > 35 ? [2, 1, 11, 5][i % 4] : [0, 1, 11, 5][i % 4], tl = TINTS[st], t = tl[i % tl.length];
     let ar = 0; for (let q = 0; q < 4; q++) { const n = P[(q + 1) % 4]; ar += P[q][0] * n[1] - n[0] * P[q][1]; } if (ar < 0) P.reverse();
     for (let q = 0; q < 4; q++) { const A = P[q], D = P[(q + 1) % 4], L = Math.hypot(D[0] - A[0], D[1] - A[1]); if (L > .1) B.wall(A, D, [(D[1] - A[1]) / L, -(D[0] - A[0]) / L], 2, 4 + h, 0, Math.max(1, Math.round(L / BAY[st])) / 2, 0, Math.max(1, Math.round(h / FLR[st])) / 2, 2, st, sd & 255, 2, t); }
     B.face(P.map(p => [p[0], 4 + h, p[1]]).reverse(), 0, 1, 0, 21, sd & 255, [.8, .8, .8], 4);
@@ -208,7 +210,7 @@ function marks(g, e) {
   g.globalAlpha = 1;
 }
 const AC = { 1: 'grass', 2: 'grass', 3: 'wood', 4: '#6d7f4a', 5: '#7d6f68', 6: 'plaza', 7: '#1c3f66', 8: '#77736b', 9: '#8a4a3a', 10: '#b8a983', 11: '#8a7f6d' };
-function ground(x0, z0, size, res) {
+function ground(x0, z0, size, res, det) {
   const cv = new OffscreenCanvas(res, res), g = cv.getContext('2d'), s = res / size, fine = s >= 1.5, near = s >= 4;
   g.setTransform(s, 0, 0, s, -x0 * s, -z0 * s); g.save(); g.clip(coast, 'evenodd');
   g.fillStyle = fine ? pattern(g, 'walk', 6) : '#9d9991'; g.fillRect(x0, z0, size, size);
@@ -224,16 +226,21 @@ function ground(x0, z0, size, res) {
   if (fine) each(c => { g.strokeStyle = 'rgba(25,25,25,.55)'; g.lineWidth = .62; g.stroke(c.r); g.strokeStyle = '#c3beb2'; g.lineWidth = .4; g.stroke(c.r); });
   each(c => { g.fillStyle = fine ? pattern(g, 'asphalt', 10) : '#48484a'; g.fill(c.r, 'evenodd'); });
   if (near) each(c => { g.save(); g.clip(c.r, 'evenodd'); g.strokeStyle = 'rgba(20,20,22,.34)'; g.lineWidth = 1.1; g.stroke(c.r); g.strokeStyle = 'rgba(20,20,22,.4)'; g.lineWidth = .35; g.stroke(c.r); g.restore(); });
-  if (fine) { const seen = new Set(); for (const [i, j] of ks) for (const id of byChunk.get(i + ',' + j) || []) if (!seen.has(id)) { seen.add(id); const e = E[id]; if (e.x1 > x0 - 12 && e.x0 < x0 + size + 12 && e.z1 > z0 - 12 && e.z0 < z0 + size + 12) marks(g, e); } }
+  if (fine && !det) { const seen = new Set(); for (const [i, j] of ks) for (const id of byChunk.get(i + ',' + j) || []) if (!seen.has(id)) { seen.add(id); const e = E[id]; if (e.x1 > x0 - 12 && e.x0 < x0 + size + 12 && e.z1 > z0 - 12 && e.z0 < z0 + size + 12) marks(g, e); } }
   g.restore(); return cv.transferToImageBitmap();
+}
+/** Street edges and chunks that touch a square of ground. */
+function around(x0, z0, size) {
+  const es = [], ch = [], seen = new Set(); for (let i = Math.floor((x0 - 12) / C); i <= Math.floor((x0 + size + 12) / C); i++) for (let j = Math.floor((z0 - 12) / C); j <= Math.floor((z0 + size + 12) / C); j++) { const k = i + ',' + j; if (!city.chunks[k]) continue; ch.push([i, j, city.chunks[k]]); for (const id of byChunk.get(k) || []) if (!seen.has(id)) { seen.add(id); const e = E[id]; if (e.x1 > x0 - 12 && e.x0 < x0 + size + 12 && e.z1 > z0 - 12 && e.z0 < z0 + size + 12) es.push(e); } }
+  return { es, ch };
 }
 onmessage = ({ data: m }) => {
   if (m.t === 'init') {
-    city = JSON.parse(new TextDecoder().decode(m.buf)); gh = makeTerrain(city.grid, city.h); byChunk = new Map();
+    city = JSON.parse(new TextDecoder().decode(m.buf)); clearBridges(city); gh = makeTerrain(city.grid, city.h); byChunk = new Map();
     E = city.edges.map((e, i) => { const o = makeEdge(e, i); o.x0 = o.z0 = 1e9; o.x1 = o.z1 = -1e9; for (let q = 0; q < o.p.length; q += 2) { o.x0 = Math.min(o.x0, o.p[q]); o.x1 = Math.max(o.x1, o.p[q]); o.z0 = Math.min(o.z0, o.p[q + 1]); o.z1 = Math.max(o.z1, o.p[q + 1]); } for (let a = Math.floor((o.x0 - 12) / C); a <= Math.floor((o.x1 + 12) / C); a++) for (let b = Math.floor((o.z0 - 12) / C); b <= Math.floor((o.z1 + 12) / C); b++) { const k = a + ',' + b; byChunk.has(k) ? byChunk.get(k).push(i) : byChunk.set(k, [i]); } return o; });
     coast = new Path2D(); for (const r of city.coast) { for (let i = 0; i < r.length; i += 2) i ? coast.lineTo(r[i] / 10, r[i + 1] / 10) : coast.moveTo(r[i] / 10, r[i + 1] / 10); coast.closePath(); }
     makePatterns(); postMessage({ t: 'ready' });
   } else if (m.t === 'geo') { const o = chunkGeo(m.k, m.lod), tr = Object.values(o.g).map(a => a.buffer); o.t = 'geo'; postMessage(o, tr); }
   else if (m.t === 'outer') { const g = outerGeo(); postMessage({ t: 'outer', g }, Object.values(g).map(a => a.buffer)); }
-  else if (m.t === 'ground') { const b = ground(m.x0, m.z0, m.size, m.res); postMessage({ t: 'ground', id: m.id, b }, [b]); }
+  else if (m.t === 'ground') { const b = ground(m.x0, m.z0, m.size, m.res, m.det), o = { t: 'ground', id: m.id, b }, tr = [b]; if (m.det) { const { es, ch } = around(m.x0, m.z0, m.size); Object.assign(o, tileMarks(m.x0, m.z0, m.size, gh, es, city.names, ch)); for (const g of [o.mk, o.kb]) tr.push(...Object.values(g).map(a => a.buffer)); } postMessage(o, tr); }
 };
